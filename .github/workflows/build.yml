@@ -29,8 +29,8 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/ProKeyApp.app Payload/
-          zip -r ProKey.ipa Payload
+          cp -R build/Build/Products/Release-iphoneos/ProKeyApp.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload ProKey.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
