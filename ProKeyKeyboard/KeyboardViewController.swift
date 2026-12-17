@@ -5,31 +5,22 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        let keyboardView = KeyboardView(
-            insertText: { [weak self] text in
-                self?.textDocumentProxy.insertText(text)
-            },
-            deleteBackward: { [weak self] in
-                self?.textDocumentProxy.deleteBackward()
-            },
-            nextKeyboard: { [weak self] in
-                self?.advanceToNextInputMode()
-            }
-        )
-        
+        let keyboardView = KeyboardView(textDocumentProxy: self.textDocumentProxy)
         let hostingController = UIHostingController(rootView: keyboardView)
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        hostingController.view.backgroundColor = .clear
         
         addChild(hostingController)
         view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
+        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
+        hostingController.view.backgroundColor = UIColor.clear
         
         NSLayoutConstraint.activate([
-            hostingController.view.leftAnchor.constraint(equalTo: view.leftAnchor),
-            hostingController.view.rightAnchor.constraint(equalTo: view.rightAnchor),
+            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             hostingController.view.topAnchor.constraint(equalTo: view.topAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            hostingController.view.heightAnchor.constraint(equalToConstant: 268)
         ])
+        
+        hostingController.didMove(toParent: self)
     }
 }
