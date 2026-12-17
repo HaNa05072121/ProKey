@@ -22,10 +22,10 @@ struct KeyboardView: View {
         "Ok bạn nhé 👍", "Đợi mình một chút nhé!", "Cho mình xin số tài khoản với", "Cảm ơn bạn nhiều nha ❤️"
     ]
     
+    private let numRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     private let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
     private let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
     private let row3 = ["z", "x", "c", "v", "b", "n", "m"]
-    private let numRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     private let numRow2 = ["-", "/", ":", ";", "(", ")", "₫", "&", "@", "\""]
     private let numRow3 = [".", ",", "?", "!", "'"]
     private let symRow1 = ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
@@ -53,7 +53,7 @@ struct KeyboardView: View {
                 EmojiPickerPanel(textDocumentProxy: textDocumentProxy, specialKeyBgColor: specialKeyBgColor,
                                  keyTextColor: keyTextColor, onClose: { mode = .letters })
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: 7) {
                     if mode == .letters { lettersLayout } else { symbolsLayout }
                     bottomControlRow
                 }
@@ -116,21 +116,34 @@ struct KeyboardView: View {
         }
     }
     private var lettersLayout: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
+            // Hàng số 1-0 cố định trên cùng
             HStack(spacing: 5) {
-                ForEach(Array(row1.enumerated()), id: \.offset) { i, c in letterBtn(c, hint: "\(i == 9 ? 0 : i + 1)") }
+                ForEach(numRow1, id: \.self) { num in
+                    Button(action: { haptic(); textDocumentProxy.insertText(num) }) {
+                        Text(num).font(.system(size: 18, weight: .medium))
+                            .frame(maxWidth: .infinity).frame(height: 36)
+                            .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                    }
+                }
             }.padding(.horizontal, 4)
+            
             HStack(spacing: 5) {
-                ForEach(row2, id: \.self) { c in letterBtn(c, hint: nil) }
+                ForEach(row1, id: \.self) { c in letterBtn(c) }
+            }.padding(.horizontal, 4)
+            
+            HStack(spacing: 5) {
+                ForEach(row2, id: \.self) { c in letterBtn(c) }
             }.padding(.horizontal, 18)
+            
             HStack(spacing: 5) {
                 Button(action: { haptic(); shiftState = (shiftState == 0) ? 1 : 0 }) {
                     Image(systemName: shiftState == 2 ? "capslock.fill" : (shiftState == 1 ? "shift.fill" : "shift"))
-                        .font(.system(size: 16, weight: .medium)).frame(width: 42, height: 42)
+                        .font(.system(size: 16, weight: .medium)).frame(width: 42, height: 40)
                         .background(shiftState > 0 ? Color.white : specialKeyBgColor)
                         .foregroundColor(shiftState > 0 ? .black : keyTextColor).cornerRadius(6)
                 }.simultaneousGesture(TapGesture(count: 2).onEnded { shiftState = 2 })
-                ForEach(row3, id: \.self) { c in letterBtn(c, hint: nil) }
+                ForEach(row3, id: \.self) { c in letterBtn(c) }
                 backspaceBtn
             }.padding(.horizontal, 4)
         }
@@ -140,13 +153,13 @@ struct KeyboardView: View {
         let r1 = mode == .numbers ? numRow1 : symRow1
         let r2 = mode == .numbers ? numRow2 : symRow2
         let r3 = mode == .numbers ? numRow3 : symRow3
-        return VStack(spacing: 8) {
+        return VStack(spacing: 7) {
             HStack(spacing: 5) { ForEach(r1, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
             HStack(spacing: 5) { ForEach(r2, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
             HStack(spacing: 5) {
                 Button(action: { haptic(); mode = (mode == .numbers) ? .symbols : .numbers }) {
                     Text(mode == .numbers ? "#+=" : "123").font(.system(size: 14, weight: .semibold))
-                        .frame(width: 44, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                        .frame(width: 44, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 }
                 ForEach(r3, id: \.self) { symBtn($0) }
                 backspaceBtn
@@ -158,13 +171,13 @@ struct KeyboardView: View {
         HStack(spacing: 5) {
             Button(action: { haptic(); mode = (mode == .letters) ? .numbers : .letters }) {
                 Text(mode == .letters ? "123" : "ABC").font(.system(size: 15, weight: .medium))
-                    .frame(width: 46, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                    .frame(width: 46, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
             Button(action: { haptic(); mode = .emoji }) {
                 Image(systemName: "face.smiling").font(.system(size: 18))
-                    .frame(width: 42, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                    .frame(width: 42, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
-            Text("khoảng cách").font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: 42)
+            Text("khoảng cách").font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: 40)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 .onTapGesture { haptic(); handleSpace() }
                 .gesture(DragGesture(minimumDistance: 8).onChanged { v in
@@ -176,44 +189,38 @@ struct KeyboardView: View {
                 }.onEnded { _ in lastDragX = 0 })
             Button(action: { haptic(.medium); textDocumentProxy.insertText("\n"); shiftState = 1 }) {
                 Text(returnLabel).font(.system(size: 15, weight: .semibold))
-                    .frame(width: 84, height: 42).background(Color.blue).foregroundColor(.white).cornerRadius(6)
+                    .frame(width: 84, height: 40).background(Color.blue).foregroundColor(.white).cornerRadius(6)
             }
         }.padding(.horizontal, 4)
     }
     
-    private func letterBtn(_ char: String, hint: String?) -> some View {
+    private func letterBtn(_ char: String) -> some View {
         let disp = (shiftState > 0) ? char.uppercased() : char
         let active = pressedKey == disp
-        return ZStack(alignment: .topTrailing) {
-            Text(disp).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 42)
-                .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            if let h = hint {
-                Text(h).font(.system(size: 9, weight: .medium)).foregroundColor(.gray).padding(.top, 2).padding(.trailing, 4)
+        return Text(disp).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 40)
+            .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            .overlay(Group {
+                if active {
+                    Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 46, height: 50)
+                        .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -46)
+                }
+            })
+            .onTapGesture {
+                haptic(); pressedKey = disp
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { if pressedKey == disp { pressedKey = nil } }
+                handleLetter(disp)
             }
-        }
-        .overlay(Group {
-            if active {
-                Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 46, height: 52)
-                    .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -48)
-            }
-        })
-        .onTapGesture {
-            haptic(); pressedKey = disp
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { if pressedKey == disp { pressedKey = nil } }
-            handleLetter(disp)
-        }
-        .onLongPressGesture(minimumDuration: 0.35) { if let h = hint { haptic(.medium); textDocumentProxy.insertText(h) } }
     }
     
     private func symBtn(_ char: String) -> some View {
         Button(action: { haptic(); textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) { shiftState = 1 } }) {
-            Text(char).font(.system(size: 20)).frame(maxWidth: .infinity).frame(height: 42)
+            Text(char).font(.system(size: 20)).frame(maxWidth: .infinity).frame(height: 40)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
         }
     }
     
     private var backspaceBtn: some View {
-        Image(systemName: "delete.left").font(.system(size: 17)).frame(width: 42, height: 42)
+        Image(systemName: "delete.left").font(.system(size: 17)).frame(width: 42, height: 40)
             .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             .onTapGesture { haptic(); deleteChar() }
             .onLongPressGesture(minimumDuration: 0.3, pressing: { p in
