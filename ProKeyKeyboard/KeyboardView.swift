@@ -1,205 +1,277 @@
 import SwiftUI
 import UIKit
 
-struct KeyboardView: View {
-    var insertText: (String) -> Void
-    var deleteBackward: () -> Void
-    var nextKeyboard: () -> Void
-    
-    @State private var isShift = false
-    @State private var isSymbols = false
-    
-    let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-    let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
-    let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
-    let row3 = ["z", "x", "c", "v", "b", "n", "m"]
-    
-    let sym1 = ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
-    let sym2 = ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]
-    let sym3 = [".", ",", "?", "!", "'", "\"", "@", "/", "-"]
-    
-    func triggerHaptic() {
-        let generator = UIImpactFeedbackGenerator(style: .light)
-        generator.impactOccurred()
-    }
-    
-    var body: some View {
-        VStack(spacing: 7) {
-            // Thanh công cụ nhanh phía trên
-            HStack(spacing: 12) {
-                Button(action: {
-                    triggerHaptic()
-                    if let pasteString = UIPasteboard.general.string {
-                        insertText(pasteString)
-                    }
-                }) {
-                    Label("Dán", systemImage: "doc.on.clipboard")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color(UIColor.secondarySystemBackground))
-                        .cornerRadius(8)
-                }
-                
-                Spacer()
-                
-                Text("ProKey")
-                    .font(.caption2.bold())
-                    .foregroundColor(.secondary)
-                
-                Spacer()
-                
-                Button(action: {
-                    triggerHaptic()
-                    insertText("\n")
-                }) {
-                    Label("Enter", systemImage: "return")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.blue.opacity(0.15))
-                        .foregroundColor(.blue)
-                        .cornerRadius(8)
-                }
-            }
-            .padding(.horizontal, 6)
-            .padding(.top, 4)
-            
-            // Hàng số
-            HStack(spacing: 4) {
-                ForEach(numbers, id: \.self) { num in
-                    KeyButton(label: num) {
-                        triggerHaptic()
-                        insertText(num)
-                    }
-                }
-            }
-            
-            // Hàng 1
-            HStack(spacing: 4) {
-                ForEach(isSymbols ? sym1 : row1, id: \.self) { key in
-                    let char = isShift && !isSymbols ? key.uppercased() : key
-                    KeyButton(label: char) {
-                        triggerHaptic()
-                        insertText(char)
-                        if isShift { isShift = false }
-                    }
-                }
-            }
-            
-            // Hàng 2
-            HStack(spacing: 4) {
-                ForEach(isSymbols ? sym2 : row2, id: \.self) { key in
-                    let char = isShift && !isSymbols ? key.uppercased() : key
-                    KeyButton(label: char) {
-                        triggerHaptic()
-                        insertText(char)
-                        if isShift { isShift = false }
-                    }
-                }
-            }
-            .padding(.horizontal, isSymbols ? 0 : 14)
-            
-            // Hàng 3 (Shift + Chữ + Xóa)
-            HStack(spacing: 4) {
-                Button(action: {
-                    triggerHaptic()
-                    isShift.toggle()
-                }) {
-                    Image(systemName: isShift ? "shift.fill" : "shift")
-                        .frame(width: 38, height: 42)
-                        .background(isShift ? Color.blue : Color(UIColor.systemGray3))
-                        .foregroundColor(isShift ? .white : .primary)
-                        .cornerRadius(6)
-                }
-                
-                ForEach(isSymbols ? sym3 : row3, id: \.self) { key in
-                    let char = isShift && !isSymbols ? key.uppercased() : key
-                    KeyButton(label: char) {
-                        triggerHaptic()
-                        insertText(char)
-                        if isShift { isShift = false }
-                    }
-                }
-                
-                Button(action: {
-                    triggerHaptic()
-                    deleteBackward()
-                }) {
-                    Image(systemName: "delete.left")
-                        .frame(width: 38, height: 42)
-                        .background(Color(UIColor.systemGray3))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-            }
-            
-            // Hàng 4 (123 + Quả cầu đổi bàn phím + Space + Dấu chấm)
-            HStack(spacing: 5) {
-                Button(action: {
-                    triggerHaptic()
-                    isSymbols.toggle()
-                }) {
-                    Text(isSymbols ? "ABC" : "123")
-                        .font(.subheadline.bold())
-                        .frame(width: 44, height: 42)
-                        .background(Color(UIColor.systemGray3))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-                
-                Button(action: {
-                    triggerHaptic()
-                    nextKeyboard()
-                }) {
-                    Image(systemName: "globe")
-                        .frame(width: 40, height: 42)
-                        .background(Color(UIColor.systemGray3))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-                
-                Button(action: {
-                    triggerHaptic()
-                    insertText(" ")
-                }) {
-                    Text("khoảng cách")
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 42)
-                        .background(Color(UIColor.systemBackground))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                        .shadow(color: .black.opacity(0.15), radius: 0.5, y: 1)
-                }
-                
-                KeyButton(label: ".", width: 40) {
-                    triggerHaptic()
-                    insertText(".")
-                }
-            }
-        }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 6)
-        .background(Color(UIColor.systemGray5))
-    }
-}
+enum KeyboardMode { case letters, numbers, symbols, emoji }
+enum ProPanel { case none, clipboard, snippets }
 
-struct KeyButton: View {
-    let label: String
-    var width: CGFloat? = nil
-    let action: () -> Void
+struct KeyboardView: View {
+    var textDocumentProxy: UITextDocumentProxy
+    @Environment(\.colorScheme) var colorScheme
+    
+    @State private var mode: KeyboardMode = .letters
+    @State private var activePanel: ProPanel = .none
+    @State private var shiftState: Int = 1
+    @State private var pressedKey: String? = nil
+    @State private var deleteTimer: Timer?
+    @State private var lastSpaceTime: Date = .distantPast
+    @State private var lastDragX: CGFloat = 0
+    @State private var statusBanner: String? = nil
+    
+    @State private var clipboardHistory: [String] = []
+    @State private var snippets: [String] = [
+        "Ok bạn nhé 👍", "Đợi mình một chút nhé!", "Cho mình xin số tài khoản với", "Cảm ơn bạn nhiều nha ❤️"
+    ]
+    
+    private let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+    private let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+    private let row3 = ["z", "x", "c", "v", "b", "n", "m"]
+    private let numRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+    private let numRow2 = ["-", "/", ":", ";", "(", ")", "₫", "&", "@", "\""]
+    private let numRow3 = [".", ",", "?", "!", "'"]
+    private let symRow1 = ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
+    private let symRow2 = ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]
+    private let symRow3 = [".", ",", "?", "!", "'"]
+    
+    private var bgColor: Color { colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.82, green: 0.84, blue: 0.86) }
+    private var keyBgColor: Color { colorScheme == .dark ? Color(red: 0.26, green: 0.26, blue: 0.28) : .white }
+    private var specialKeyBgColor: Color { colorScheme == .dark ? Color(red: 0.18, green: 0.18, blue: 0.20) : Color(red: 0.68, green: 0.71, blue: 0.75) }
+    private var keyTextColor: Color { colorScheme == .dark ? .white : .black }
     
     var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.title3)
-                .frame(maxWidth: width == nil ? .infinity : width)
-                .frame(height: 42)
-                .background(Color(UIColor.systemBackground))
-                .foregroundColor(.primary)
-                .cornerRadius(6)
-                .shadow(color: .black.opacity(0.15), radius: 0.5, y: 1)
+        VStack(spacing: 6) {
+            proToolbar
+            if activePanel == .clipboard {
+                ClipboardListPanel(history: clipboardHistory, keyBgColor: keyBgColor, keyTextColor: keyTextColor,
+                                   onSelect: { textDocumentProxy.insertText($0); activePanel = .none },
+                                   onClose: { activePanel = .none })
+            } else if activePanel == .snippets {
+                SnippetsListPanel(snippets: $snippets, keyBgColor: keyBgColor, keyTextColor: keyTextColor,
+                                  onSelect: { textDocumentProxy.insertText($0); activePanel = .none },
+                                  onSave: { UserDefaults.standard.set(snippets, forKey: "ProKey_Snippets"); showStatus("Đã cập nhật!") },
+                                  onClose: { activePanel = .none })
+            } else if mode == .emoji {
+                EmojiPickerPanel(textDocumentProxy: textDocumentProxy, specialKeyBgColor: specialKeyBgColor,
+                                 keyTextColor: keyTextColor, onClose: { mode = .letters })
+            } else {
+                VStack(spacing: 8) {
+                    if mode == .letters { lettersLayout } else { symbolsLayout }
+                    bottomControlRow
+                }
+            }
         }
+        .padding(.vertical, 6).background(bgColor)
+        .onAppear {
+            captureClipboard()
+            if let saved = UserDefaults.standard.stringArray(forKey: "ProKey_Snippets"), !saved.isEmpty { snippets = saved }
+        }
+    }
+    
+    private var proToolbar: some View {
+        HStack(spacing: 6) {
+            chipBtn(icon: "doc.on.clipboard", title: "Dán", active: false) {
+                captureClipboard()
+                if let str = UIPasteboard.general.string, !str.isEmpty { textDocumentProxy.insertText(str); showStatus("Đã dán!") }
+            }
+            chipBtn(icon: "list.bullet.clipboard", title: "Lịch sử", active: activePanel == .clipboard) {
+                captureClipboard(); activePanel = (activePanel == .clipboard) ? .none : .clipboard
+            }
+            chipBtn(icon: "bolt.fill", title: "Gõ tắt", active: activePanel == .snippets) {
+                activePanel = (activePanel == .snippets) ? .none : .snippets
+            }
+            Spacer()
+            if let status = statusBanner {
+                Text(status).font(.system(size: 11, weight: .semibold)).foregroundColor(.blue)
+            } else {
+                HStack(spacing: 4) {
+                    Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: -1) }) {
+                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
+                            .frame(width: 26, height: 26).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
+                    }
+                    Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: 1) }) {
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                            .frame(width: 26, height: 26).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
+                    }
+                }
+            }
+            Button(action: {
+                haptic(.medium)
+                while let b = textDocumentProxy.documentContextBeforeInput, !b.isEmpty { textDocumentProxy.deleteBackward() }
+                shiftState = 1; showStatus("Đã xóa sạch")
+            }) {
+                Image(systemName: "trash").font(.system(size: 12, weight: .semibold))
+                    .frame(width: 28, height: 26).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
+            }
+        }.padding(.horizontal, 6)
+    }
+    
+    private func chipBtn(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: { haptic(); action() }) {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 11))
+                Text(title).font(.system(size: 12, weight: .semibold))
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(active ? Color.blue : specialKeyBgColor.opacity(0.8))
+            .foregroundColor(active ? .white : keyTextColor).cornerRadius(7)
+        }
+    }
+    private var lettersLayout: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 5) {
+                ForEach(Array(row1.enumerated()), id: \.offset) { i, c in letterBtn(c, hint: "\(i == 9 ? 0 : i + 1)") }
+            }.padding(.horizontal, 4)
+            HStack(spacing: 5) {
+                ForEach(row2, id: \.self) { c in letterBtn(c, hint: nil) }
+            }.padding(.horizontal, 18)
+            HStack(spacing: 5) {
+                Button(action: { haptic(); shiftState = (shiftState == 0) ? 1 : 0 }) {
+                    Image(systemName: shiftState == 2 ? "capslock.fill" : (shiftState == 1 ? "shift.fill" : "shift"))
+                        .font(.system(size: 16, weight: .medium)).frame(width: 42, height: 42)
+                        .background(shiftState > 0 ? Color.white : specialKeyBgColor)
+                        .foregroundColor(shiftState > 0 ? .black : keyTextColor).cornerRadius(6)
+                }.simultaneousGesture(TapGesture(count: 2).onEnded { shiftState = 2 })
+                ForEach(row3, id: \.self) { c in letterBtn(c, hint: nil) }
+                backspaceBtn
+            }.padding(.horizontal, 4)
+        }
+    }
+    
+    private var symbolsLayout: some View {
+        let r1 = mode == .numbers ? numRow1 : symRow1
+        let r2 = mode == .numbers ? numRow2 : symRow2
+        let r3 = mode == .numbers ? numRow3 : symRow3
+        return VStack(spacing: 8) {
+            HStack(spacing: 5) { ForEach(r1, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
+            HStack(spacing: 5) { ForEach(r2, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
+            HStack(spacing: 5) {
+                Button(action: { haptic(); mode = (mode == .numbers) ? .symbols : .numbers }) {
+                    Text(mode == .numbers ? "#+=" : "123").font(.system(size: 14, weight: .semibold))
+                        .frame(width: 44, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                }
+                ForEach(r3, id: \.self) { symBtn($0) }
+                backspaceBtn
+            }.padding(.horizontal, 4)
+        }
+    }
+    
+    private var bottomControlRow: some View {
+        HStack(spacing: 5) {
+            Button(action: { haptic(); mode = (mode == .letters) ? .numbers : .letters }) {
+                Text(mode == .letters ? "123" : "ABC").font(.system(size: 15, weight: .medium))
+                    .frame(width: 46, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            Button(action: { haptic(); mode = .emoji }) {
+                Image(systemName: "face.smiling").font(.system(size: 18))
+                    .frame(width: 42, height: 42).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            Text("khoảng cách").font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: 42)
+                .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                .onTapGesture { haptic(); handleSpace() }
+                .gesture(DragGesture(minimumDistance: 8).onChanged { v in
+                    let delta = v.translation.width - lastDragX
+                    if abs(delta) >= 10 {
+                        textDocumentProxy.adjustTextPosition(byCharacterOffset: delta > 0 ? 1 : -1)
+                        lastDragX = v.translation.width
+                    }
+                }.onEnded { _ in lastDragX = 0 })
+            Button(action: { haptic(.medium); textDocumentProxy.insertText("\n"); shiftState = 1 }) {
+                Text(returnLabel).font(.system(size: 15, weight: .semibold))
+                    .frame(width: 84, height: 42).background(Color.blue).foregroundColor(.white).cornerRadius(6)
+            }
+        }.padding(.horizontal, 4)
+    }
+    
+    private func letterBtn(_ char: String, hint: String?) -> some View {
+        let disp = (shiftState > 0) ? char.uppercased() : char
+        let active = pressedKey == disp
+        return ZStack(alignment: .topTrailing) {
+            Text(disp).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 42)
+                .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            if let h = hint {
+                Text(h).font(.system(size: 9, weight: .medium)).foregroundColor(.gray).padding(.top, 2).padding(.trailing, 4)
+            }
+        }
+        .overlay(Group {
+            if active {
+                Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 46, height: 52)
+                    .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -48)
+            }
+        })
+        .onTapGesture {
+            haptic(); pressedKey = disp
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { if pressedKey == disp { pressedKey = nil } }
+            handleLetter(disp)
+        }
+        .onLongPressGesture(minimumDuration: 0.35) { if let h = hint { haptic(.medium); textDocumentProxy.insertText(h) } }
+    }
+    
+    private func symBtn(_ char: String) -> some View {
+        Button(action: { haptic(); textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) { shiftState = 1 } }) {
+            Text(char).font(.system(size: 20)).frame(maxWidth: .infinity).frame(height: 42)
+                .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+        }
+    }
+    
+    private var backspaceBtn: some View {
+        Image(systemName: "delete.left").font(.system(size: 17)).frame(width: 42, height: 42)
+            .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            .onTapGesture { haptic(); deleteChar() }
+            .onLongPressGesture(minimumDuration: 0.3, pressing: { p in
+                if p { deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in deleteChar() } }
+                else { deleteTimer?.invalidate(); deleteTimer = nil }
+            }, perform: {})
+    }
+    
+    private func handleLetter(_ input: String) {
+        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        let word = ctx.components(separatedBy: CharacterSet.whitespacesAndNewlines).last ?? ""
+        if word.isEmpty { textDocumentProxy.insertText(input) }
+        else {
+            let res = VietnameseTelex.process(word: word, input: input)
+            if res.replaced {
+                for _ in 0..<word.count { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(res.newWord)
+            } else { textDocumentProxy.insertText(input) }
+        }
+        if shiftState == 1 { shiftState = 0 }
+    }
+    
+    private func handleSpace() {
+        let now = Date(); let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+        if now.timeIntervalSince(lastSpaceTime) < 0.35, ctx.hasSuffix(" "), !ctx.hasSuffix("  ") {
+            textDocumentProxy.deleteBackward(); textDocumentProxy.insertText(". "); shiftState = 1
+        } else {
+            textDocumentProxy.insertText(" ")
+            if ctx.hasSuffix(".") || ctx.hasSuffix("!") || ctx.hasSuffix("?") { shiftState = 1 }
+        }
+        lastSpaceTime = now
+    }
+    
+    private func deleteChar() {
+        textDocumentProxy.deleteBackward()
+        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty { shiftState = 1 }
+    }
+    
+    private func captureClipboard() {
+        if let str = UIPasteboard.general.string, !str.isEmpty {
+            clipboardHistory.removeAll { $0 == str }; clipboardHistory.insert(str, at: 0)
+            if clipboardHistory.count > 12 { clipboardHistory = Array(clipboardHistory.prefix(12)) }
+        }
+    }
+    
+    private func showStatus(_ msg: String) {
+        withAnimation { statusBanner = msg }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { withAnimation { statusBanner = nil } }
+    }
+    
+    private var returnLabel: String {
+        switch textDocumentProxy.returnKeyType {
+        case .send: return "Gửi"; case .search: return "Tìm"; case .go: return "Đi"
+        case .done: return "Xong"; case .next: return "Tiếp"; default: return "Nhập"
+        }
+    }
+    
+    private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 }
