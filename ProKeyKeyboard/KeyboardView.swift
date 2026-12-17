@@ -117,7 +117,6 @@ struct KeyboardView: View {
     }
     private var lettersLayout: some View {
         VStack(spacing: 7) {
-            // Hàng số 1-0 cố định trên cùng
             HStack(spacing: 5) {
                 ForEach(numRow1, id: \.self) { num in
                     Button(action: { haptic(); textDocumentProxy.insertText(num) }) {
@@ -127,15 +126,8 @@ struct KeyboardView: View {
                     }
                 }
             }.padding(.horizontal, 4)
-            
-            HStack(spacing: 5) {
-                ForEach(row1, id: \.self) { c in letterBtn(c) }
-            }.padding(.horizontal, 4)
-            
-            HStack(spacing: 5) {
-                ForEach(row2, id: \.self) { c in letterBtn(c) }
-            }.padding(.horizontal, 18)
-            
+            HStack(spacing: 5) { ForEach(row1, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 4)
+            HStack(spacing: 5) { ForEach(row2, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 18)
             HStack(spacing: 5) {
                 Button(action: { haptic(); shiftState = (shiftState == 0) ? 1 : 0 }) {
                     Image(systemName: shiftState == 2 ? "capslock.fill" : (shiftState == 1 ? "shift.fill" : "shift"))
@@ -168,16 +160,16 @@ struct KeyboardView: View {
     }
     
     private var bottomControlRow: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Button(action: { haptic(); mode = (mode == .letters) ? .numbers : .letters }) {
-                Text(mode == .letters ? "123" : "ABC").font(.system(size: 15, weight: .medium))
-                    .frame(width: 46, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                Text(mode == .letters ? "123" : "ABC").font(.system(size: 14, weight: .medium))
+                    .frame(width: 40, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
             Button(action: { haptic(); mode = .emoji }) {
-                Image(systemName: "face.smiling").font(.system(size: 18))
-                    .frame(width: 42, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                Image(systemName: "face.smiling").font(.system(size: 17))
+                    .frame(width: 36, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
-            Text("khoảng cách").font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: 40)
+            Text("khoảng cách").font(.system(size: 14)).frame(maxWidth: .infinity).frame(height: 40)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 .onTapGesture { haptic(); handleSpace() }
                 .gesture(DragGesture(minimumDistance: 8).onChanged { v in
@@ -187,9 +179,17 @@ struct KeyboardView: View {
                         lastDragX = v.translation.width
                     }
                 }.onEnded { _ in lastDragX = 0 })
+            Button(action: { haptic(); textDocumentProxy.insertText("."); shiftState = 1 }) {
+                Text(".").font(.system(size: 20, weight: .bold))
+                    .frame(width: 34, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            Button(action: { haptic(); textDocumentProxy.insertText(".com") }) {
+                Text(".com").font(.system(size: 12, weight: .semibold))
+                    .frame(width: 44, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
             Button(action: { haptic(.medium); textDocumentProxy.insertText("\n"); shiftState = 1 }) {
                 Text(returnLabel).font(.system(size: 15, weight: .semibold))
-                    .frame(width: 84, height: 40).background(Color.blue).foregroundColor(.white).cornerRadius(6)
+                    .frame(width: 66, height: 40).background(Color.blue).foregroundColor(.white).cornerRadius(6)
             }
         }.padding(.horizontal, 4)
     }
