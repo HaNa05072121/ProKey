@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum KeyboardMode { case letters, numbers, symbols, emoji }
-enum ProPanel { case none, clipboard, snippets }
+enum ProPanel { case none, clipboard, snippets, japan }
 
 struct KeyboardView: View {
     var textDocumentProxy: UITextDocumentProxy
@@ -10,6 +10,9 @@ struct KeyboardView: View {
     
     @State private var mode: KeyboardMode = .letters
     @State private var activePanel: ProPanel = .none
+    @State private var langMode: InputLangMode = .vn
+    @State private var romajiBuffer: String = ""
+    
     @State private var shiftState: Int = 1
     @State private var pressedKey: String? = nil
     @State private var deleteTimer: Timer?
@@ -27,10 +30,10 @@ struct KeyboardView: View {
     private let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
     private let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
     private let row3 = ["z", "x", "c", "v", "b", "n", "m"]
-    private let numRow2 = ["-", "/", ":", ";", "(", ")", "₫", "&", "@", "\""]
+    private let numRow2 = ["-", "/", ":", ";", "(", ")", "¥", "&", "@", "\""]
     private let numRow3 = [".", ",", "?", "!", "'"]
     private let symRow1 = ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
-    private let symRow2 = ["_", "\\", "|", "~", "<", ">", "€", "£", "¥", "•"]
+    private let symRow2 = ["_", "\\", "|", "~", "<", ">", "「", "」", "・", "。"]
     private let symRow3 = [".", ",", "?", "!", "'"]
     
     private var bgColor: Color { colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.82, green: 0.84, blue: 0.86) }
@@ -50,6 +53,10 @@ struct KeyboardView: View {
                                   onSelect: { textDocumentProxy.insertText($0); activePanel = .none },
                                   onSave: { UserDefaults.standard.set(snippets, forKey: "ProKey_Snippets"); showStatus("Đã cập nhật!") },
                                   onClose: { activePanel = .none })
+            } else if activePanel == .japan {
+                JapanTranslatorPanel(textDocumentProxy: textDocumentProxy, keyBgColor: keyBgColor,
+                                     specialKeyBgColor: specialKeyBgColor, keyTextColor: keyTextColor,
+                                     onClose: { activePanel = .none })
             } else if mode == .emoji {
                 EmojiPickerPanel(textDocumentProxy: textDocumentProxy, specialKeyBgColor: specialKeyBgColor,
                                  keyTextColor: keyTextColor, onClose: { mode = .letters })
@@ -66,9 +73,25 @@ struct KeyboardView: View {
             if let saved = UserDefaults.standard.stringArray(forKey: "ProKey_Snippets"), !saved.isEmpty { snippets = saved }
         }
     }
-    
     private var proToolbar: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
+            // Nút chuyển nhanh VN -> あ (Hiragana) -> ア (Katakana)
+            Button(action: {
+                haptic(.medium); romajiBuffer = ""
+                if langMode == .vn { langMode = .hiragana; shiftState = 0; showStatus("Gõ Hiragana") }
+                else if langMode == .hiragana { langMode = .katakana; shiftState = 0; showStatus("Gõ Katakana") }
+                else { langMode = .vn; shiftState = 1; showStatus("Tiếng Việt Telex") }
+            }) {
+                Text(langMode.rawValue).font(.system(size: 12, weight: .heavy))
+                    .frame(width: 32, height: 26)
+                    .background(langMode == .vn ? Color.blue : Color.orange)
+                    .foregroundColor(.white).cornerRadius(6)
+            }
+            
+            // Nút Dịch & Tiện ích Nhật
+            chipBtn(icon: "character.book.closed", title: "Dịch JP", active: activePanel == .japan) {
+                activePanel = (activePanel == .japan) ? .none : .japan
+            }
             chipBtn(icon: "doc.on.clipboard", title: "Dán", active: false) {
                 captureClipboard()
                 if let str = UIPasteboard.general.string, !str.isEmpty { textDocumentProxy.insertText(str); showStatus("Đã dán!") }
@@ -76,60 +99,43 @@ struct KeyboardView: View {
             chipBtn(icon: "list.bullet.clipboard", title: "Lịch sử", active: activePanel == .clipboard) {
                 captureClipboard(); activePanel = (activePanel == .clipboard) ? .none : .clipboard
             }
-            chipBtn(icon: "bolt.fill", title: "Gõ tắt", active: activePanel == .snippets) {
+            chipBtn(icon: "bolt.fill", title: "Mẫu", active: activePanel == .snippets) {
                 activePanel = (activePanel == .snippets) ? .none : .snippets
             }
-            // Nút @ nhanh trên thanh công cụ (chạm ra @, nhấn giữ ra @gmail.com)
-            Text("@")
-                .font(.system(size: 14, weight: .bold))
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(specialKeyBgColor.opacity(0.8))
-                .foregroundColor(keyTextColor).cornerRadius(7)
+            Text("@").font(.system(size: 13, weight: .bold))
+                .padding(.horizontal, 7).padding(.vertical, 5)
+                .background(specialKeyBgColor.opacity(0.8)).foregroundColor(keyTextColor).cornerRadius(6)
                 .onTapGesture { haptic(); textDocumentProxy.insertText("@") }
                 .onLongPressGesture(minimumDuration: 0.35) { haptic(.medium); textDocumentProxy.insertText("@gmail.com") }
-            
             Spacer()
-            if let status = statusBanner {
-                Text(status).font(.system(size: 11, weight: .semibold)).foregroundColor(.blue)
-            } else {
-                HStack(spacing: 4) {
-                    Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: -1) }) {
-                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
-                            .frame(width: 26, height: 28).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
-                    }
-                    Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: 1) }) {
-                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
-                            .frame(width: 26, height: 28).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
-                    }
-                }
-            }
             Button(action: {
-                haptic(.medium)
+                haptic(.medium); romajiBuffer = ""
                 while let b = textDocumentProxy.documentContextBeforeInput, !b.isEmpty { textDocumentProxy.deleteBackward() }
-                shiftState = 1; showStatus("Đã xóa sạch")
+                shiftState = (langMode == .vn) ? 1 : 0; showStatus("Đã xóa")
             }) {
-                Image(systemName: "trash").font(.system(size: 13, weight: .semibold))
-                    .frame(width: 28, height: 28).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
+                Image(systemName: "trash").font(.system(size: 12, weight: .semibold))
+                    .frame(width: 26, height: 26).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
             }
-        }.padding(.horizontal, 5)
+        }.padding(.horizontal, 4)
     }
     
     private func chipBtn(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: { haptic(); action() }) {
-            HStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 11))
-                Text(title).font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 10))
+                Text(title).font(.system(size: 11, weight: .semibold))
             }
-            .padding(.horizontal, 7).padding(.vertical, 6)
+            .padding(.horizontal, 6).padding(.vertical, 5)
             .background(active ? Color.blue : specialKeyBgColor.opacity(0.8))
-            .foregroundColor(active ? .white : keyTextColor).cornerRadius(7)
+            .foregroundColor(active ? .white : keyTextColor).cornerRadius(6)
         }
     }
+    
     private var lettersLayout: some View {
         VStack(spacing: 7) {
             HStack(spacing: 4) {
                 ForEach(numRow1, id: \.self) { num in
-                    Button(action: { haptic(); textDocumentProxy.insertText(num) }) {
+                    Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(num) }) {
                         Text(num).font(.system(size: 19, weight: .medium))
                             .frame(maxWidth: .infinity).frame(height: 40)
                             .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
@@ -150,7 +156,6 @@ struct KeyboardView: View {
             }.padding(.horizontal, 3)
         }
     }
-    
     private var symbolsLayout: some View {
         let r1 = mode == .numbers ? numRow1 : symRow1
         let r2 = mode == .numbers ? numRow2 : symRow2
@@ -179,11 +184,11 @@ struct KeyboardView: View {
                 Image(systemName: "face.smiling").font(.system(size: 18))
                     .frame(width: 38, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
-            Button(action: { haptic(); textDocumentProxy.insertText("."); shiftState = 1 }) {
+            Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText("."); if langMode == .vn { shiftState = 1 } }) {
                 Text(".").font(.system(size: 22, weight: .bold))
                     .frame(width: 34, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
-            Button(action: { haptic(); textDocumentProxy.insertText(".com") }) {
+            Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(".com") }) {
                 Text(".com").font(.system(size: 13, weight: .semibold))
                     .frame(width: 46, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
@@ -197,7 +202,7 @@ struct KeyboardView: View {
                         lastDragX = v.translation.width
                     }
                 }.onEnded { _ in lastDragX = 0 })
-            Button(action: { haptic(.medium); textDocumentProxy.insertText("\n"); shiftState = 1 }) {
+            Button(action: { haptic(.medium); romajiBuffer = ""; textDocumentProxy.insertText("\n"); if langMode == .vn { shiftState = 1 } }) {
                 Text(returnLabel).font(.system(size: 15, weight: .semibold))
                     .frame(width: 66, height: 44).background(Color.blue).foregroundColor(.white).cornerRadius(6)
             }
@@ -205,7 +210,7 @@ struct KeyboardView: View {
     }
     
     private func letterBtn(_ char: String) -> some View {
-        let disp = (shiftState > 0) ? char.uppercased() : char
+        let disp = (shiftState > 0 && langMode == .vn) ? char.uppercased() : char
         let active = pressedKey == disp
         return Text(disp).font(.system(size: 22)).frame(maxWidth: .infinity).frame(height: 46)
             .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
@@ -223,65 +228,63 @@ struct KeyboardView: View {
     }
     
     private func symBtn(_ char: String) -> some View {
-        Button(action: { haptic(); textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) { shiftState = 1 } }) {
+        Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) && langMode == .vn { shiftState = 1 } }) {
             Text(char).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 46)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
         }
     }
     
-    // Đã sửa lỗi xóa 2 chữ: chạm 1 lần chỉ xóa đúng 1 ký tự, giữ 0.35s mới xóa liên tục
     private var backspaceBtn: some View {
         Image(systemName: "delete.left").font(.system(size: 18)).frame(width: 44, height: 46)
             .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        guard !isDeleting else { return }
-                        isDeleting = true
-                        haptic()
-                        deleteChar()
-                        deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { _ in
-                            deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in
-                                deleteChar()
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        isDeleting = false
-                        deleteTimer?.invalidate()
-                        deleteTimer = nil
-                    }
-            )
+            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+                guard !isDeleting else { return }
+                isDeleting = true; haptic(); deleteChar()
+                deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { _ in
+                    deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in deleteChar() }
+                }
+            }.onEnded { _ in isDeleting = false; deleteTimer?.invalidate(); deleteTimer = nil })
     }
     
     private func handleLetter(_ input: String) {
-        let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
-        let word = ctx.components(separatedBy: CharacterSet.whitespacesAndNewlines).last ?? ""
-        if word.isEmpty { textDocumentProxy.insertText(input) }
-        else {
-            let res = VietnameseTelex.process(word: word, input: input)
-            if res.replaced {
-                for _ in 0..<word.count { textDocumentProxy.deleteBackward() }
-                textDocumentProxy.insertText(res.newWord)
-            } else { textDocumentProxy.insertText(input) }
+        if langMode == .vn {
+            let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
+            let word = ctx.components(separatedBy: CharacterSet.whitespacesAndNewlines).last ?? ""
+            if word.isEmpty { textDocumentProxy.insertText(input) }
+            else {
+                let res = VietnameseTelex.process(word: word, input: input)
+                if res.replaced {
+                    for _ in 0..<word.count { textDocumentProxy.deleteBackward() }
+                    textDocumentProxy.insertText(res.newWord)
+                } else { textDocumentProxy.insertText(input) }
+            }
+            if shiftState == 1 { shiftState = 0 }
+        } else {
+            let oldLen = romajiBuffer.count
+            romajiBuffer += input.lowercased()
+            let converted = JapaneseEngine.process(buffer: romajiBuffer, toKatakana: langMode == .katakana)
+            for _ in 0..<oldLen { textDocumentProxy.deleteBackward() }
+            textDocumentProxy.insertText(converted)
+            romajiBuffer = converted
         }
-        if shiftState == 1 { shiftState = 0 }
     }
     
     private func handleSpace() {
+        romajiBuffer = ""
         let now = Date(); let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
-        if now.timeIntervalSince(lastSpaceTime) < 0.35, ctx.hasSuffix(" "), !ctx.hasSuffix("  ") {
+        if langMode == .vn && now.timeIntervalSince(lastSpaceTime) < 0.35, ctx.hasSuffix(" "), !ctx.hasSuffix("  ") {
             textDocumentProxy.deleteBackward(); textDocumentProxy.insertText(". "); shiftState = 1
         } else {
             textDocumentProxy.insertText(" ")
-            if ctx.hasSuffix(".") || ctx.hasSuffix("!") || ctx.hasSuffix("?") { shiftState = 1 }
+            if langMode == .vn && (ctx.hasSuffix(".") || ctx.hasSuffix("!") || ctx.hasSuffix("?")) { shiftState = 1 }
         }
         lastSpaceTime = now
     }
     
     private func deleteChar() {
+        if !romajiBuffer.isEmpty { romajiBuffer.removeLast() }
         textDocumentProxy.deleteBackward()
-        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty { shiftState = 1 }
+        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty && langMode == .vn { shiftState = 1 }
     }
     
     private func captureClipboard() {
