@@ -13,6 +13,7 @@ struct KeyboardView: View {
     @State private var shiftState: Int = 1
     @State private var pressedKey: String? = nil
     @State private var deleteTimer: Timer?
+    @State private var isDeleting: Bool = false
     @State private var lastSpaceTime: Date = .distantPast
     @State private var lastDragX: CGFloat = 0
     @State private var statusBanner: String? = nil
@@ -67,7 +68,7 @@ struct KeyboardView: View {
     }
     
     private var proToolbar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             chipBtn(icon: "doc.on.clipboard", title: "Dán", active: false) {
                 captureClipboard()
                 if let str = UIPasteboard.general.string, !str.isEmpty { textDocumentProxy.insertText(str); showStatus("Đã dán!") }
@@ -78,18 +79,27 @@ struct KeyboardView: View {
             chipBtn(icon: "bolt.fill", title: "Gõ tắt", active: activePanel == .snippets) {
                 activePanel = (activePanel == .snippets) ? .none : .snippets
             }
+            // Nút @ nhanh trên thanh công cụ (chạm ra @, nhấn giữ ra @gmail.com)
+            Text("@")
+                .font(.system(size: 14, weight: .bold))
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(specialKeyBgColor.opacity(0.8))
+                .foregroundColor(keyTextColor).cornerRadius(7)
+                .onTapGesture { haptic(); textDocumentProxy.insertText("@") }
+                .onLongPressGesture(minimumDuration: 0.35) { haptic(.medium); textDocumentProxy.insertText("@gmail.com") }
+            
             Spacer()
             if let status = statusBanner {
                 Text(status).font(.system(size: 11, weight: .semibold)).foregroundColor(.blue)
             } else {
                 HStack(spacing: 4) {
                     Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: -1) }) {
-                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
-                            .frame(width: 26, height: 26).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
+                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold))
+                            .frame(width: 26, height: 28).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
                     }
                     Button(action: { haptic(); textDocumentProxy.adjustTextPosition(byCharacterOffset: 1) }) {
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
-                            .frame(width: 26, height: 26).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                            .frame(width: 26, height: 28).background(specialKeyBgColor.opacity(0.7)).foregroundColor(keyTextColor).cornerRadius(6)
                     }
                 }
             }
@@ -98,46 +108,46 @@ struct KeyboardView: View {
                 while let b = textDocumentProxy.documentContextBeforeInput, !b.isEmpty { textDocumentProxy.deleteBackward() }
                 shiftState = 1; showStatus("Đã xóa sạch")
             }) {
-                Image(systemName: "trash").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 28, height: 26).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
+                Image(systemName: "trash").font(.system(size: 13, weight: .semibold))
+                    .frame(width: 28, height: 28).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
             }
-        }.padding(.horizontal, 6)
+        }.padding(.horizontal, 5)
     }
     
     private func chipBtn(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: { haptic(); action() }) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 11))
                 Text(title).font(.system(size: 12, weight: .semibold))
             }
-            .padding(.horizontal, 8).padding(.vertical, 5)
+            .padding(.horizontal, 7).padding(.vertical, 6)
             .background(active ? Color.blue : specialKeyBgColor.opacity(0.8))
             .foregroundColor(active ? .white : keyTextColor).cornerRadius(7)
         }
     }
     private var lettersLayout: some View {
         VStack(spacing: 7) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 ForEach(numRow1, id: \.self) { num in
                     Button(action: { haptic(); textDocumentProxy.insertText(num) }) {
-                        Text(num).font(.system(size: 18, weight: .medium))
-                            .frame(maxWidth: .infinity).frame(height: 36)
+                        Text(num).font(.system(size: 19, weight: .medium))
+                            .frame(maxWidth: .infinity).frame(height: 40)
                             .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                     }
                 }
-            }.padding(.horizontal, 4)
-            HStack(spacing: 5) { ForEach(row1, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 4)
-            HStack(spacing: 5) { ForEach(row2, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 18)
-            HStack(spacing: 5) {
+            }.padding(.horizontal, 3)
+            HStack(spacing: 4) { ForEach(row1, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 3)
+            HStack(spacing: 4) { ForEach(row2, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 14)
+            HStack(spacing: 4) {
                 Button(action: { haptic(); shiftState = (shiftState == 0) ? 1 : 0 }) {
                     Image(systemName: shiftState == 2 ? "capslock.fill" : (shiftState == 1 ? "shift.fill" : "shift"))
-                        .font(.system(size: 16, weight: .medium)).frame(width: 42, height: 40)
+                        .font(.system(size: 17, weight: .medium)).frame(width: 44, height: 46)
                         .background(shiftState > 0 ? Color.white : specialKeyBgColor)
                         .foregroundColor(shiftState > 0 ? .black : keyTextColor).cornerRadius(6)
                 }.simultaneousGesture(TapGesture(count: 2).onEnded { shiftState = 2 })
                 ForEach(row3, id: \.self) { c in letterBtn(c) }
                 backspaceBtn
-            }.padding(.horizontal, 4)
+            }.padding(.horizontal, 3)
         }
     }
     
@@ -146,30 +156,38 @@ struct KeyboardView: View {
         let r2 = mode == .numbers ? numRow2 : symRow2
         let r3 = mode == .numbers ? numRow3 : symRow3
         return VStack(spacing: 7) {
-            HStack(spacing: 5) { ForEach(r1, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
-            HStack(spacing: 5) { ForEach(r2, id: \.self) { symBtn($0) } }.padding(.horizontal, 4)
-            HStack(spacing: 5) {
+            HStack(spacing: 4) { ForEach(r1, id: \.self) { symBtn($0) } }.padding(.horizontal, 3)
+            HStack(spacing: 4) { ForEach(r2, id: \.self) { symBtn($0) } }.padding(.horizontal, 3)
+            HStack(spacing: 4) {
                 Button(action: { haptic(); mode = (mode == .numbers) ? .symbols : .numbers }) {
                     Text(mode == .numbers ? "#+=" : "123").font(.system(size: 14, weight: .semibold))
-                        .frame(width: 44, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                        .frame(width: 44, height: 46).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 }
                 ForEach(r3, id: \.self) { symBtn($0) }
                 backspaceBtn
-            }.padding(.horizontal, 4)
+            }.padding(.horizontal, 3)
         }
     }
     
     private var bottomControlRow: some View {
         HStack(spacing: 4) {
             Button(action: { haptic(); mode = (mode == .letters) ? .numbers : .letters }) {
-                Text(mode == .letters ? "123" : "ABC").font(.system(size: 14, weight: .medium))
-                    .frame(width: 40, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                Text(mode == .letters ? "123" : "ABC").font(.system(size: 14, weight: .semibold))
+                    .frame(width: 42, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
             Button(action: { haptic(); mode = .emoji }) {
-                Image(systemName: "face.smiling").font(.system(size: 17))
-                    .frame(width: 36, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+                Image(systemName: "face.smiling").font(.system(size: 18))
+                    .frame(width: 38, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             }
-            Text("khoảng cách").font(.system(size: 14)).frame(maxWidth: .infinity).frame(height: 40)
+            Button(action: { haptic(); textDocumentProxy.insertText("."); shiftState = 1 }) {
+                Text(".").font(.system(size: 22, weight: .bold))
+                    .frame(width: 34, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            Button(action: { haptic(); textDocumentProxy.insertText(".com") }) {
+                Text(".com").font(.system(size: 13, weight: .semibold))
+                    .frame(width: 46, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            Text("khoảng cách").font(.system(size: 14)).frame(maxWidth: .infinity).frame(height: 44)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 .onTapGesture { haptic(); handleSpace() }
                 .gesture(DragGesture(minimumDistance: 8).onChanged { v in
@@ -179,30 +197,22 @@ struct KeyboardView: View {
                         lastDragX = v.translation.width
                     }
                 }.onEnded { _ in lastDragX = 0 })
-            Button(action: { haptic(); textDocumentProxy.insertText("."); shiftState = 1 }) {
-                Text(".").font(.system(size: 20, weight: .bold))
-                    .frame(width: 34, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
-            Button(action: { haptic(); textDocumentProxy.insertText(".com") }) {
-                Text(".com").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 44, height: 40).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
             Button(action: { haptic(.medium); textDocumentProxy.insertText("\n"); shiftState = 1 }) {
                 Text(returnLabel).font(.system(size: 15, weight: .semibold))
-                    .frame(width: 66, height: 40).background(Color.blue).foregroundColor(.white).cornerRadius(6)
+                    .frame(width: 66, height: 44).background(Color.blue).foregroundColor(.white).cornerRadius(6)
             }
-        }.padding(.horizontal, 4)
+        }.padding(.horizontal, 3)
     }
     
     private func letterBtn(_ char: String) -> some View {
         let disp = (shiftState > 0) ? char.uppercased() : char
         let active = pressedKey == disp
-        return Text(disp).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 40)
+        return Text(disp).font(.system(size: 22)).frame(maxWidth: .infinity).frame(height: 46)
             .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
             .overlay(Group {
                 if active {
-                    Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 46, height: 50)
-                        .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -46)
+                    Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 48, height: 54)
+                        .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -50)
                 }
             })
             .onTapGesture {
@@ -214,19 +224,34 @@ struct KeyboardView: View {
     
     private func symBtn(_ char: String) -> some View {
         Button(action: { haptic(); textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) { shiftState = 1 } }) {
-            Text(char).font(.system(size: 20)).frame(maxWidth: .infinity).frame(height: 40)
+            Text(char).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 46)
                 .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
         }
     }
     
+    // Đã sửa lỗi xóa 2 chữ: chạm 1 lần chỉ xóa đúng 1 ký tự, giữ 0.35s mới xóa liên tục
     private var backspaceBtn: some View {
-        Image(systemName: "delete.left").font(.system(size: 17)).frame(width: 42, height: 40)
+        Image(systemName: "delete.left").font(.system(size: 18)).frame(width: 44, height: 46)
             .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            .onTapGesture { haptic(); deleteChar() }
-            .onLongPressGesture(minimumDuration: 0.3, pressing: { p in
-                if p { deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in deleteChar() } }
-                else { deleteTimer?.invalidate(); deleteTimer = nil }
-            }, perform: {})
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isDeleting else { return }
+                        isDeleting = true
+                        haptic()
+                        deleteChar()
+                        deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { _ in
+                            deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in
+                                deleteChar()
+                            }
+                        }
+                    }
+                    .onEnded { _ in
+                        isDeleting = false
+                        deleteTimer?.invalidate()
+                        deleteTimer = nil
+                    }
+            )
     }
     
     private func handleLetter(_ input: String) {
