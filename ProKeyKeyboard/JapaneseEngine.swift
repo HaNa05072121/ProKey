@@ -101,23 +101,51 @@ struct JapaneseEngine {
     static func fetchKanjiCandidates(for hiragana: String, completion: @escaping ([String]) -> Void) {
         let trimmed = hiragana.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
-              let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://google.com|ja&text=\(encoded)") else {
+              let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             completion([])
             return
         }
         
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "https://google.com"
+        components.path = "/request"
+        components.queryItems = [
+            URLQueryItem(name: "text", value: trimmed),
+            URLQueryItem(name: "itc", value: "ja-t-i0-und"),
+            URLQueryItem(name: "num", value: "12"),
+            URLQueryItem(name: "cp", value: "0"),
+            URLQueryItem(name: "cs", value: "1"),
+            URLQueryItem(name: "ie", value: "utf-8"),
+            URLQueryItem(name: "oe", value: "utf-8")
+        ]
+        
+        guard let url = components.url else {
+            completion([trimmed, toKatakana(trimmed)])
+            return
+        }
+        
         URLSession.shared.dataTask(with: url) { data, _, _ in
-            guard let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
-                  let firstGroup = json.first as? [Any],
-                  firstGroup.count >= 2,
-                  let candidates = firstGroup[1] as? [String] else {
-                DispatchQueue.main.async { completion([]) }
-                return
+            var results: [String] = []
+            if let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+               json.count >= 2,
+               let status = json[0] as? String, status == "SUCCESS",
+               let body = json[1] as? [Any],
+               let firstItem = body.first as? [Any],
+               firstItem.count >= 2,
+               let list = firstItem[1] as? [String] {
+                results = list
+            }
+            if !results.contains(trimmed) {
+                results.append(trimmed)
+            }
+            let kata = toKatakana(trimmed)
+            if !results.contains(kata) {
+                results.append(kata)
             }
             DispatchQueue.main.async {
-                completion(candidates)
+                completion(results)
             }
         }.resume()
     }
