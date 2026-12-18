@@ -66,10 +66,10 @@ struct KeyboardView: View {
     }
     var body: some View {
         VStack(spacing: 6) {
-            proToolbar
-            
-            if (langMode == .hiragana || langMode == .katakana) && activePanel == .none {
+            if (langMode == .hiragana || langMode == .katakana) && activePanel == .none && !kanjiCandidates.isEmpty {
                 kanjiSuggestionBar
+            } else {
+                proToolbar
             }
             
             if activePanel == .emoji {
@@ -124,42 +124,33 @@ struct KeyboardView: View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
-                    if kanjiCandidates.isEmpty {
-                        Text(romajiBuffer.isEmpty ? "Gõ Hiragana để gợi ý Kanji..." : romajiBuffer)
-                            .font(.system(size: 15))
-                            .foregroundColor(.secondary)
-                            .padding(.horizontal, 12)
-                    } else {
-                        ForEach(kanjiCandidates, id: \.self) { candidate in
-                            Button(action: {
-                                applyKanjiCandidate(candidate)
-                            }) {
-                                Text(candidate)
-                                    .font(.system(size: 18, weight: .regular))
-                                    .foregroundColor(keyTextColor)
-                                    .padding(.horizontal, 14)
-                                    .frame(height: 34)
-                            }
-                            Divider()
-                                .frame(height: 20)
+                    ForEach(kanjiCandidates, id: \.self) { candidate in
+                        Button(action: {
+                            applyKanjiCandidate(candidate)
+                        }) {
+                            Text(candidate)
+                                .font(.system(size: 18, weight: .regular))
+                                .foregroundColor(keyTextColor)
+                                .padding(.horizontal, 14)
+                                .frame(height: 30)
                         }
+                        Divider()
+                            .frame(height: 18)
                     }
                 }
             }
             
-            if !kanjiCandidates.isEmpty {
-                Button(action: {
-                    kanjiCandidates.removeAll()
-                }) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(keyTextColor)
-                        .frame(width: 36, height: 34)
-                }
+            Button(action: {
+                kanjiCandidates.removeAll()
+            }) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(keyTextColor)
+                    .frame(width: 36, height: 30)
             }
         }
-        .frame(height: 36)
-        .background(keyBgColor.opacity(0.85))
+        .frame(height: 30)
+        .background(keyBgColor.opacity(0.9))
         .cornerRadius(6)
     }
     var proToolbar: some View {
