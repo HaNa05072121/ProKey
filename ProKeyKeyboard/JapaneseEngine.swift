@@ -108,7 +108,7 @@ struct JapaneseEngine {
         
         var components = URLComponents()
         components.scheme = "https"
-        components.host = "https://google.com"
+        components.host = ["inputtools", "google", "com"].joined(separator: ".")
         components.path = "/request"
         components.queryItems = [
             URLQueryItem(name: "text", value: trimmed),
