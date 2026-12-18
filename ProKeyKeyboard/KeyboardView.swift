@@ -36,7 +36,7 @@ struct KeyboardView: View {
     @State private var activePanel: ActivePanel = .none
     
     @State private var romajiBuffer: String = ""
-    @State private var kanjiCandidates: [String] = []
+    @State private var kanjiCandidates: Array<String> = Array()
     @State private var lastDragX: CGFloat = 0
     @State private var deleteTimer: Timer?
     
@@ -64,7 +64,6 @@ struct KeyboardView: View {
     var keyTextColor: Color {
         colorScheme == .dark ? Color.white : Color.black
     }
-    
     var body: some View {
         VStack(spacing: 6) {
             proToolbar
@@ -103,6 +102,9 @@ struct KeyboardView: View {
             } else if activePanel == .translator {
                 JapanTranslatorPanel(
                     textDocumentProxy: textDocumentProxy,
+                    keyBgColor: keyBgColor,
+                    specialKeyBgColor: specialKeyBgColor,
+                    keyTextColor: keyTextColor,
                     onClose: { activePanel = .none }
                 )
             } else {
@@ -146,13 +148,12 @@ struct KeyboardView: View {
         }
         .frame(height: 30)
     }
-    
     var proToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 Button(action: {
                     commitRomajiBufferIfNeeded()
-                    kanjiCandidates = []
+                    kanjiCandidates.removeAll()
                     switch langMode {
                     case .vietnamese: langMode = .hiragana
                     case .hiragana: langMode = .katakana
@@ -207,7 +208,7 @@ struct KeyboardView: View {
                 
                 Button(action: {
                     commitRomajiBufferIfNeeded()
-                    kanjiCandidates = []
+                    kanjiCandidates.removeAll()
                     while let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty {
                         textDocumentProxy.deleteBackward()
                     }
@@ -271,7 +272,7 @@ struct KeyboardView: View {
                 ForEach(numberRow, id: \.self) { num in
                     keyButton(label: num, height: 36) {
                         commitRomajiBufferIfNeeded()
-                        kanjiCandidates = []
+                        kanjiCandidates.removeAll()
                         textDocumentProxy.insertText(num)
                     }
                 }
@@ -391,7 +392,7 @@ struct KeyboardView: View {
                 
                 Button(action: {
                     commitRomajiBufferIfNeeded()
-                    kanjiCandidates = []
+                    kanjiCandidates.removeAll()
                     textDocumentProxy.insertText(".")
                 }) {
                     Text(".")
@@ -415,7 +416,7 @@ struct KeyboardView: View {
                             applyKanjiCandidate(firstKanji)
                         } else {
                             commitRomajiBufferIfNeeded()
-                            kanjiCandidates = []
+                            kanjiCandidates.removeAll()
                             textDocumentProxy.insertText(" ")
                         }
                     }
@@ -436,7 +437,7 @@ struct KeyboardView: View {
                 
                 Button(action: {
                     commitRomajiBufferIfNeeded()
-                    kanjiCandidates = []
+                    kanjiCandidates.removeAll()
                     textDocumentProxy.insertText(".com")
                 }) {
                     Text(".com")
@@ -449,7 +450,7 @@ struct KeyboardView: View {
                 
                 Button(action: {
                     commitRomajiBufferIfNeeded()
-                    kanjiCandidates = []
+                    kanjiCandidates.removeAll()
                     textDocumentProxy.insertText("\n")
                 }) {
                     Text("Nhập")
@@ -573,7 +574,7 @@ struct KeyboardView: View {
         guard let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else {
             return ""
         }
-        var result: [Character] = []
+        var result: Array<Character> = Array()
         for ch in before.reversed() {
             if let scalar = ch.unicodeScalars.first {
                 let val = scalar.value
@@ -592,7 +593,7 @@ struct KeyboardView: View {
     func updateKanjiSuggestions() {
         let phrase = extractActiveJapanesePhrase()
         guard !phrase.isEmpty else {
-            kanjiCandidates = []
+            kanjiCandidates.removeAll()
             return
         }
         JapaneseEngine.fetchKanjiCandidates(for: phrase) { candidates in
@@ -607,6 +608,6 @@ struct KeyboardView: View {
             textDocumentProxy.deleteBackward()
         }
         textDocumentProxy.insertText(kanji)
-        kanjiCandidates = []
+        kanjiCandidates.removeAll()
     }
 }
