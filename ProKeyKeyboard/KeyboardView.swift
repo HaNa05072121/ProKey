@@ -101,7 +101,7 @@ struct KeyboardView: View {
                     onClose: { activePanel = .none }
                 )
             } else if activePanel == .translator {
-                JapanTranslatorPanelView(
+                JapanTranslatorPanel(
                     textDocumentProxy: textDocumentProxy,
                     onClose: { activePanel = .none }
                 )
