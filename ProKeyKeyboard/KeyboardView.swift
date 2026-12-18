@@ -121,32 +121,46 @@ struct KeyboardView: View {
     }
     
     var kanjiSuggestionBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if kanjiCandidates.isEmpty {
-                    Text(romajiBuffer.isEmpty ? "Gõ Hiragana để hiện gợi ý Kanji..." : "Đang tìm Kanji...")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 8)
-                } else {
-                    ForEach(kanjiCandidates, id: \.self) { candidate in
-                        Button(action: {
-                            applyKanjiCandidate(candidate)
-                        }) {
-                            Text(candidate)
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(keyTextColor)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 4)
-                                .background(keyBgColor)
-                                .cornerRadius(6)
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    if kanjiCandidates.isEmpty {
+                        Text(romajiBuffer.isEmpty ? "Gõ Hiragana để gợi ý Kanji..." : romajiBuffer)
+                            .font(.system(size: 15))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 12)
+                    } else {
+                        ForEach(kanjiCandidates, id: \.self) { candidate in
+                            Button(action: {
+                                applyKanjiCandidate(candidate)
+                            }) {
+                                Text(candidate)
+                                    .font(.system(size: 18, weight: .regular))
+                                    .foregroundColor(keyTextColor)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 34)
+                            }
+                            Divider()
+                                .frame(height: 20)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            
+            if !kanjiCandidates.isEmpty {
+                Button(action: {
+                    kanjiCandidates.removeAll()
+                }) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(keyTextColor)
+                        .frame(width: 36, height: 34)
+                }
+            }
         }
-        .frame(height: 30)
+        .frame(height: 36)
+        .background(keyBgColor.opacity(0.85))
+        .cornerRadius(6)
     }
     var proToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -403,7 +417,7 @@ struct KeyboardView: View {
                         .cornerRadius(6)
                 }
                 
-                Text(romajiBuffer.isEmpty ? "khoảng cách" : romajiBuffer)
+                Text(spaceButtonTitle)
                     .font(.system(size: 15))
                     .foregroundColor(keyTextColor)
                     .frame(maxWidth: .infinity)
@@ -462,6 +476,15 @@ struct KeyboardView: View {
                 }
             }
         }
+    }
+    var spaceButtonTitle: String {
+        if !romajiBuffer.isEmpty {
+            return romajiBuffer
+        }
+        if !kanjiCandidates.isEmpty {
+            return "変換"
+        }
+        return "khoảng cách"
     }
     
     var shiftIconName: String {
@@ -591,13 +614,15 @@ struct KeyboardView: View {
     }
     
     func updateKanjiSuggestions() {
-        let phrase = extractActiveJapanesePhrase()
-        guard !phrase.isEmpty else {
-            kanjiCandidates.removeAll()
-            return
-        }
-        JapaneseEngine.fetchKanjiCandidates(for: phrase) { candidates in
-            self.kanjiCandidates = candidates
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            let phrase = self.extractActiveJapanesePhrase()
+            guard !phrase.isEmpty else {
+                self.kanjiCandidates.removeAll()
+                return
+            }
+            JapaneseEngine.fetchKanjiCandidates(for: phrase) { candidates in
+                self.kanjiCandidates = candidates
+            }
         }
     }
     
