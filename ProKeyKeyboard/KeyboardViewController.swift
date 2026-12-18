@@ -45,7 +45,7 @@ class KeyboardViewController: UIInputViewController {
                 toItem: nil,
                 attribute: .notAnAttribute,
                 multiplier: 1.0,
-                constant: 356
+                constant: 270
             )
             constraint.priority = .required
             view.addConstraint(constraint)
