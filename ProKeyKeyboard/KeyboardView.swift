@@ -1,312 +1,612 @@
 import SwiftUI
 import UIKit
 
-enum KeyboardMode { case letters, numbers, symbols, emoji }
-enum ProPanel { case none, clipboard, snippets, japan }
+enum InputLanguageMode {
+    case vietnamese
+    case hiragana
+    case katakana
+}
+
+enum ActivePanel {
+    case none
+    case emoji
+    case clipboard
+    case snippets
+    case translator
+}
+
+enum ShiftState {
+    case off
+    case on
+    case capsLock
+}
 
 struct KeyboardView: View {
-    var textDocumentProxy: UITextDocumentProxy
+    let textDocumentProxy: UITextDocumentProxy
+    let needsInputModeSwitchKey: Bool
+    let advanceToNextInputMode: () -> Void
+    
     @Environment(\.colorScheme) var colorScheme
     
-    @State private var mode: KeyboardMode = .letters
-    @State private var activePanel: ProPanel = .none
-    @State private var langMode: InputLangMode = .vn
+    @State private var shiftState: ShiftState = .off
+    @State private var lastShiftTapTime: Date = .distantPast
+    @State private var isSymbols: Bool = false
+    @State private var isMoreSymbols: Bool = false
+    @State private var langMode: InputLanguageMode = .vietnamese
+    @State private var activePanel: ActivePanel = .none
+    
     @State private var romajiBuffer: String = ""
-    
-    @State private var shiftState: Int = 1
-    @State private var pressedKey: String? = nil
-    @State private var deleteTimer: Timer?
-    @State private var isDeleting: Bool = false
-    @State private var lastSpaceTime: Date = .distantPast
+    @State private var kanjiCandidates: [String] = []
     @State private var lastDragX: CGFloat = 0
-    @State private var statusBanner: String? = nil
+    @State private var deleteTimer: Timer?
     
-    @State private var clipboardHistory: [String] = []
-    @State private var snippets: [String] = [
-        "Ok bạn nhé 👍", "Đợi mình một chút nhé!", "Cho mình xin số tài khoản với", "Cảm ơn bạn nhiều nha ❤️"
-    ]
+    let numberRow = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
+    let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
+    let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
+    let row3 = ["z", "x", "c", "v", "b", "n", "m"]
     
-    private let numRow1 = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
-    private let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
-    private let row2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"]
-    private let row3 = ["z", "x", "c", "v", "b", "n", "m"]
-    private let numRow2 = ["-", "/", ":", ";", "(", ")", "¥", "&", "@", "\""]
-    private let numRow3 = [".", ",", "?", "!", "'"]
-    private let symRow1 = ["[", "]", "{", "}", "#", "%", "^", "*", "+", "="]
-    private let symRow2 = ["_", "\\", "|", "~", "<", ">", "「", "」", "・", "。"]
-    private let symRow3 = [".", ",", "?", "!", "'"]
+    let symRow1 = ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""]
+    let symRow2 = [".", ",", "?", "!", "'", "[", "]", "{", "}", "#"]
+    let symRow3 = ["%", "^", "*", "+", "=", "_", "\\", "|", "~", "<"]
     
-    private var bgColor: Color { colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.82, green: 0.84, blue: 0.86) }
-    private var keyBgColor: Color { colorScheme == .dark ? Color(red: 0.26, green: 0.26, blue: 0.28) : .white }
-    private var specialKeyBgColor: Color { colorScheme == .dark ? Color(red: 0.18, green: 0.18, blue: 0.20) : Color(red: 0.68, green: 0.71, blue: 0.75) }
-    private var keyTextColor: Color { colorScheme == .dark ? .white : .black }
+    var bgColor: Color {
+        colorScheme == .dark ? Color(UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)) : Color(UIColor(red: 0.82, green: 0.84, blue: 0.86, alpha: 1.0))
+    }
+    
+    var keyBgColor: Color {
+        colorScheme == .dark ? Color(UIColor(red: 0.23, green: 0.23, blue: 0.24, alpha: 1.0)) : Color.white
+    }
+    
+    var specialKeyBgColor: Color {
+        colorScheme == .dark ? Color(UIColor(red: 0.17, green: 0.17, blue: 0.18, alpha: 1.0)) : Color(UIColor(red: 0.68, green: 0.71, blue: 0.75, alpha: 1.0))
+    }
+    
+    var keyTextColor: Color {
+        colorScheme == .dark ? Color.white : Color.black
+    }
     
     var body: some View {
         VStack(spacing: 6) {
             proToolbar
-            if activePanel == .clipboard {
-                ClipboardListPanel(history: clipboardHistory, keyBgColor: keyBgColor, keyTextColor: keyTextColor,
-                                   onSelect: { textDocumentProxy.insertText($0); activePanel = .none },
-                                   onClose: { activePanel = .none })
-            } else if activePanel == .snippets {
-                SnippetsListPanel(snippets: $snippets, keyBgColor: keyBgColor, keyTextColor: keyTextColor,
-                                  onSelect: { textDocumentProxy.insertText($0); activePanel = .none },
-                                  onSave: { UserDefaults.standard.set(snippets, forKey: "ProKey_Snippets"); showStatus("Đã cập nhật!") },
-                                  onClose: { activePanel = .none })
-            } else if activePanel == .japan {
-                JapanTranslatorPanel(textDocumentProxy: textDocumentProxy, keyBgColor: keyBgColor,
-                                     specialKeyBgColor: specialKeyBgColor, keyTextColor: keyTextColor,
-                                     onClose: { activePanel = .none })
-            } else if mode == .emoji {
-                EmojiPickerPanel(textDocumentProxy: textDocumentProxy, specialKeyBgColor: specialKeyBgColor,
-                                 keyTextColor: keyTextColor, onClose: { mode = .letters })
-            } else {
-                VStack(spacing: 7) {
-                    if mode == .letters { lettersLayout } else { symbolsLayout }
-                    bottomControlRow
-                }
-            }
-        }
-        .padding(.vertical, 6).background(bgColor)
-        .onAppear {
-            captureClipboard()
-            if let saved = UserDefaults.standard.stringArray(forKey: "ProKey_Snippets"), !saved.isEmpty { snippets = saved }
-        }
-    }
-    private var proToolbar: some View {
-        HStack(spacing: 4) {
-            // Nút chuyển nhanh VN -> あ (Hiragana) -> ア (Katakana)
-            Button(action: {
-                haptic(.medium); romajiBuffer = ""
-                if langMode == .vn { langMode = .hiragana; shiftState = 0; showStatus("Gõ Hiragana") }
-                else if langMode == .hiragana { langMode = .katakana; shiftState = 0; showStatus("Gõ Katakana") }
-                else { langMode = .vn; shiftState = 1; showStatus("Tiếng Việt Telex") }
-            }) {
-                Text(langMode.rawValue).font(.system(size: 12, weight: .heavy))
-                    .frame(width: 32, height: 26)
-                    .background(langMode == .vn ? Color.blue : Color.orange)
-                    .foregroundColor(.white).cornerRadius(6)
+            
+            if (langMode == .hiragana || langMode == .katakana) && activePanel == .none {
+                kanjiSuggestionBar
             }
             
-            // Nút Dịch & Tiện ích Nhật
-            chipBtn(icon: "character.book.closed", title: "Dịch JP", active: activePanel == .japan) {
-                activePanel = (activePanel == .japan) ? .none : .japan
+            if activePanel == .emoji {
+                EmojiPanelView(
+                    onSelect: { emoji in
+                        commitRomajiBufferIfNeeded()
+                        textDocumentProxy.insertText(emoji)
+                    },
+                    onBackspace: { handleBackspace() },
+                    onClose: { activePanel = .none }
+                )
+            } else if activePanel == .clipboard {
+                ClipboardPanelView(
+                    onSelect: { item in
+                        commitRomajiBufferIfNeeded()
+                        textDocumentProxy.insertText(item)
+                        activePanel = .none
+                    },
+                    onClose: { activePanel = .none }
+                )
+            } else if activePanel == .snippets {
+                SnippetsPanelView(
+                    onSelect: { item in
+                        commitRomajiBufferIfNeeded()
+                        textDocumentProxy.insertText(item)
+                        activePanel = .none
+                    },
+                    onClose: { activePanel = .none }
+                )
+            } else if activePanel == .translator {
+                JapanTranslatorPanelView(
+                    textDocumentProxy: textDocumentProxy,
+                    onClose: { activePanel = .none }
+                )
+            } else {
+                mainKeyboardRows
             }
-            chipBtn(icon: "doc.on.clipboard", title: "Dán", active: false) {
-                captureClipboard()
-                if let str = UIPasteboard.general.string, !str.isEmpty { textDocumentProxy.insertText(str); showStatus("Đã dán!") }
-            }
-            chipBtn(icon: "list.bullet.clipboard", title: "Lịch sử", active: activePanel == .clipboard) {
-                captureClipboard(); activePanel = (activePanel == .clipboard) ? .none : .clipboard
-            }
-            chipBtn(icon: "bolt.fill", title: "Mẫu", active: activePanel == .snippets) {
-                activePanel = (activePanel == .snippets) ? .none : .snippets
-            }
-            Text("@").font(.system(size: 13, weight: .bold))
-                .padding(.horizontal, 7).padding(.vertical, 5)
-                .background(specialKeyBgColor.opacity(0.8)).foregroundColor(keyTextColor).cornerRadius(6)
-                .onTapGesture { haptic(); textDocumentProxy.insertText("@") }
-                .onLongPressGesture(minimumDuration: 0.35) { haptic(.medium); textDocumentProxy.insertText("@gmail.com") }
-            Spacer()
-            Button(action: {
-                haptic(.medium); romajiBuffer = ""
-                while let b = textDocumentProxy.documentContextBeforeInput, !b.isEmpty { textDocumentProxy.deleteBackward() }
-                shiftState = (langMode == .vn) ? 1 : 0; showStatus("Đã xóa")
-            }) {
-                Image(systemName: "trash").font(.system(size: 12, weight: .semibold))
-                    .frame(width: 26, height: 26).background(Color.red.opacity(0.2)).foregroundColor(.red).cornerRadius(6)
-            }
-        }.padding(.horizontal, 4)
-    }
-    
-    private func chipBtn(icon: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: { haptic(); action() }) {
-            HStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 10))
-                Text(title).font(.system(size: 11, weight: .semibold))
-            }
-            .padding(.horizontal, 6).padding(.vertical, 5)
-            .background(active ? Color.blue : specialKeyBgColor.opacity(0.8))
-            .foregroundColor(active ? .white : keyTextColor).cornerRadius(6)
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 5)
+        .padding(.bottom, 4)
+        .background(bgColor)
+        .onAppear {
+            ClipboardManager.shared.checkAndSaveClipboard()
         }
     }
     
-    private var lettersLayout: some View {
+    var kanjiSuggestionBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if kanjiCandidates.isEmpty {
+                    Text(romajiBuffer.isEmpty ? "Gõ Hiragana để hiện gợi ý Kanji..." : "Đang tìm Kanji...")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
+                } else {
+                    ForEach(kanjiCandidates, id: \.self) { candidate in
+                        Button(action: {
+                            applyKanjiCandidate(candidate)
+                        }) {
+                            Text(candidate)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(keyTextColor)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 4)
+                                .background(keyBgColor)
+                                .cornerRadius(6)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .frame(height: 30)
+    }
+    
+    var proToolbar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates = []
+                    switch langMode {
+                    case .vietnamese: langMode = .hiragana
+                    case .hiragana: langMode = .katakana
+                    case .katakana: langMode = .vietnamese
+                    }
+                }) {
+                    Text(langModeLabel)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(langModeColor)
+                        .cornerRadius(6)
+                }
+                
+                toolbarButton(icon: "character.book.closed", title: "Dịch JP", isActive: activePanel == .translator) {
+                    togglePanel(.translator)
+                }
+                
+                toolbarButton(icon: "doc.on.clipboard", title: "Dán", isActive: false) {
+                    commitRomajiBufferIfNeeded()
+                    if let str = UIPasteboard.general.string {
+                        ClipboardManager.shared.addItem(str)
+                        textDocumentProxy.insertText(str)
+                    }
+                }
+                
+                toolbarButton(icon: "list.clipboard", title: "Lịch sử", isActive: activePanel == .clipboard) {
+                    ClipboardManager.shared.checkAndSaveClipboard()
+                    togglePanel(.clipboard)
+                }
+                
+                toolbarButton(icon: "bolt.fill", title: "Mẫu", isActive: activePanel == .snippets) {
+                    togglePanel(.snippets)
+                }
+                
+                Text("@")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(keyTextColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(specialKeyBgColor)
+                    .cornerRadius(6)
+                    .onTapGesture {
+                        commitRomajiBufferIfNeeded()
+                        textDocumentProxy.insertText("@")
+                    }
+                    .onLongPressGesture {
+                        commitRomajiBufferIfNeeded()
+                        textDocumentProxy.insertText("@gmail.com")
+                    }
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates = []
+                    while let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty {
+                        textDocumentProxy.deleteBackward()
+                    }
+                }) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .frame(height: 30)
+    }
+    
+    var langModeLabel: String {
+        switch langMode {
+        case .vietnamese: return "VN"
+        case .hiragana: return "あ"
+        case .katakana: return "ア"
+        }
+    }
+    
+    var langModeColor: Color {
+        switch langMode {
+        case .vietnamese: return Color.blue
+        case .hiragana: return Color.orange
+        case .katakana: return Color.purple
+        }
+    }
+    
+    func toolbarButton(icon: String, title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 12))
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundColor(isActive ? .white : keyTextColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(isActive ? Color.blue : specialKeyBgColor)
+            .cornerRadius(6)
+        }
+    }
+    
+    func togglePanel(_ panel: ActivePanel) {
+        if activePanel == panel {
+            activePanel = .none
+        } else {
+            activePanel = panel
+        }
+    }
+    var mainKeyboardRows: some View {
         VStack(spacing: 7) {
-            HStack(spacing: 4) {
-                ForEach(numRow1, id: \.self) { num in
-                    Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(num) }) {
-                        Text(num).font(.system(size: 19, weight: .medium))
-                            .frame(maxWidth: .infinity).frame(height: 40)
-                            .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            HStack(spacing: 5) {
+                ForEach(numberRow, id: \.self) { num in
+                    keyButton(label: num, height: 36) {
+                        commitRomajiBufferIfNeeded()
+                        kanjiCandidates = []
+                        textDocumentProxy.insertText(num)
                     }
                 }
-            }.padding(.horizontal, 3)
-            HStack(spacing: 4) { ForEach(row1, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 3)
-            HStack(spacing: 4) { ForEach(row2, id: \.self) { c in letterBtn(c) } }.padding(.horizontal, 14)
-            HStack(spacing: 4) {
-                Button(action: { haptic(); shiftState = (shiftState == 0) ? 1 : 0 }) {
-                    Image(systemName: shiftState == 2 ? "capslock.fill" : (shiftState == 1 ? "shift.fill" : "shift"))
-                        .font(.system(size: 17, weight: .medium)).frame(width: 44, height: 46)
-                        .background(shiftState > 0 ? Color.white : specialKeyBgColor)
-                        .foregroundColor(shiftState > 0 ? .black : keyTextColor).cornerRadius(6)
-                }.simultaneousGesture(TapGesture(count: 2).onEnded { shiftState = 2 })
-                ForEach(row3, id: \.self) { c in letterBtn(c) }
-                backspaceBtn
-            }.padding(.horizontal, 3)
-        }
-    }
-    private var symbolsLayout: some View {
-        let r1 = mode == .numbers ? numRow1 : symRow1
-        let r2 = mode == .numbers ? numRow2 : symRow2
-        let r3 = mode == .numbers ? numRow3 : symRow3
-        return VStack(spacing: 7) {
-            HStack(spacing: 4) { ForEach(r1, id: \.self) { symBtn($0) } }.padding(.horizontal, 3)
-            HStack(spacing: 4) { ForEach(r2, id: \.self) { symBtn($0) } }.padding(.horizontal, 3)
-            HStack(spacing: 4) {
-                Button(action: { haptic(); mode = (mode == .numbers) ? .symbols : .numbers }) {
-                    Text(mode == .numbers ? "#+=" : "123").font(.system(size: 14, weight: .semibold))
-                        .frame(width: 44, height: 46).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
+            }
+            
+            if !isSymbols {
+                HStack(spacing: 5) {
+                    ForEach(row1, id: \.self) { char in
+                        let display = (shiftState != .off) ? char.uppercased() : char
+                        keyButton(label: display, height: 44) {
+                            handleCharacterInput(display)
+                        }
+                    }
                 }
-                ForEach(r3, id: \.self) { symBtn($0) }
-                backspaceBtn
-            }.padding(.horizontal, 3)
+                
+                HStack(spacing: 5) {
+                    ForEach(row2, id: \.self) { char in
+                        let display = (shiftState != .off) ? char.uppercased() : char
+                        keyButton(label: display, height: 44) {
+                            handleCharacterInput(display)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                
+                HStack(spacing: 5) {
+                    Button(action: {
+                        handleShiftTap()
+                    }) {
+                        Image(systemName: shiftIconName)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(shiftState != .off ? .black : keyTextColor)
+                            .frame(width: 42, height: 44)
+                            .background(shiftState != .off ? Color.white : specialKeyBgColor)
+                            .cornerRadius(6)
+                            .shadow(color: Color.black.opacity(0.25), radius: 0.5, x: 0, y: 1)
+                    }
+                    
+                    ForEach(row3, id: \.self) { char in
+                        let display = (shiftState != .off) ? char.uppercased() : char
+                        keyButton(label: display, height: 44) {
+                            handleCharacterInput(display)
+                        }
+                    }
+                    
+                    backspaceButton
+                }
+            } else {
+                let currentSym1 = isMoreSymbols ? symRow3 : symRow1
+                let currentSym2 = symRow2
+                
+                HStack(spacing: 5) {
+                    ForEach(currentSym1, id: \.self) { sym in
+                        keyButton(label: sym, height: 44) {
+                            commitRomajiBufferIfNeeded()
+                            textDocumentProxy.insertText(sym)
+                        }
+                    }
+                }
+                
+                HStack(spacing: 5) {
+                    ForEach(currentSym2, id: \.self) { sym in
+                        keyButton(label: sym, height: 44) {
+                            commitRomajiBufferIfNeeded()
+                            textDocumentProxy.insertText(sym)
+                        }
+                    }
+                }
+                
+                HStack(spacing: 5) {
+                    Button(action: {
+                        isMoreSymbols.toggle()
+                    }) {
+                        Text(isMoreSymbols ? "123" : "#+=")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(keyTextColor)
+                            .frame(width: 44, height: 44)
+                            .background(specialKeyBgColor)
+                            .cornerRadius(6)
+                    }
+                    
+                    ForEach(["(", ")", "!", "?", "'", "\""], id: \.self) { sym in
+                        keyButton(label: sym, height: 44) {
+                            commitRomajiBufferIfNeeded()
+                            textDocumentProxy.insertText(sym)
+                        }
+                    }
+                    
+                    backspaceButton
+                }
+            }
+            HStack(spacing: 5) {
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    isSymbols.toggle()
+                    isMoreSymbols = false
+                }) {
+                    Text(isSymbols ? "ABC" : "123")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(keyTextColor)
+                        .frame(width: 42, height: 44)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    activePanel = .emoji
+                }) {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 18))
+                        .foregroundColor(keyTextColor)
+                        .frame(width: 36, height: 44)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates = []
+                    textDocumentProxy.insertText(".")
+                }) {
+                    Text(".")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(keyTextColor)
+                        .frame(width: 32, height: 44)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
+                
+                Text(romajiBuffer.isEmpty ? "khoảng cách" : romajiBuffer)
+                    .font(.system(size: 15))
+                    .foregroundColor(keyTextColor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(keyBgColor)
+                    .cornerRadius(6)
+                    .shadow(color: Color.black.opacity(0.25), radius: 0.5, x: 0, y: 1)
+                    .onTapGesture {
+                        if !kanjiCandidates.isEmpty, let firstKanji = kanjiCandidates.first {
+                            applyKanjiCandidate(firstKanji)
+                        } else {
+                            commitRomajiBufferIfNeeded()
+                            kanjiCandidates = []
+                            textDocumentProxy.insertText(" ")
+                        }
+                    }
+                    .gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                let delta = value.translation.width - lastDragX
+                                if abs(delta) > 8 {
+                                    let offset = delta > 0 ? 1 : -1
+                                    textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+                                    lastDragX = value.translation.width
+                                }
+                            }
+                            .onEnded { _ in
+                                lastDragX = 0
+                            }
+                    )
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates = []
+                    textDocumentProxy.insertText(".com")
+                }) {
+                    Text(".com")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(keyTextColor)
+                        .frame(width: 44, height: 44)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates = []
+                    textDocumentProxy.insertText("\n")
+                }) {
+                    Text("Nhập")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 62, height: 44)
+                        .background(Color.blue)
+                        .cornerRadius(6)
+                }
+            }
         }
     }
     
-    private var bottomControlRow: some View {
-        HStack(spacing: 4) {
-            Button(action: { haptic(); mode = (mode == .letters) ? .numbers : .letters }) {
-                Text(mode == .letters ? "123" : "ABC").font(.system(size: 14, weight: .semibold))
-                    .frame(width: 42, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
-            Button(action: { haptic(); mode = .emoji }) {
-                Image(systemName: "face.smiling").font(.system(size: 18))
-                    .frame(width: 38, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
-            Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText("."); if langMode == .vn { shiftState = 1 } }) {
-                Text(".").font(.system(size: 22, weight: .bold))
-                    .frame(width: 34, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
-            Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(".com") }) {
-                Text(".com").font(.system(size: 13, weight: .semibold))
-                    .frame(width: 46, height: 44).background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            }
-            Text("khoảng cách").font(.system(size: 14)).frame(maxWidth: .infinity).frame(height: 44)
-                .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-                .onTapGesture { haptic(); handleSpace() }
-                .gesture(DragGesture(minimumDistance: 8).onChanged { v in
-                    let delta = v.translation.width - lastDragX
-                    if abs(delta) >= 10 {
-                        textDocumentProxy.adjustTextPosition(byCharacterOffset: delta > 0 ? 1 : -1)
-                        lastDragX = v.translation.width
-                    }
-                }.onEnded { _ in lastDragX = 0 })
-            Button(action: { haptic(.medium); romajiBuffer = ""; textDocumentProxy.insertText("\n"); if langMode == .vn { shiftState = 1 } }) {
-                Text(returnLabel).font(.system(size: 15, weight: .semibold))
-                    .frame(width: 66, height: 44).background(Color.blue).foregroundColor(.white).cornerRadius(6)
-            }
-        }.padding(.horizontal, 3)
+    var shiftIconName: String {
+        switch shiftState {
+        case .off: return "shift"
+        case .on: return "shift.fill"
+        case .capsLock: return "capslock.fill"
+        }
     }
     
-    private func letterBtn(_ char: String) -> some View {
-        let disp = (shiftState > 0 && langMode == .vn) ? char.uppercased() : char
-        let active = pressedKey == disp
-        return Text(disp).font(.system(size: 22)).frame(maxWidth: .infinity).frame(height: 46)
-            .background(active ? Color.blue.opacity(0.35) : keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            .overlay(Group {
-                if active {
-                    Text(disp).font(.system(size: 28, weight: .bold)).frame(width: 48, height: 54)
-                        .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(8).shadow(radius: 4).offset(y: -50)
-                }
-            })
+    func handleShiftTap() {
+        let now = Date()
+        let interval = now.timeIntervalSince(lastShiftTapTime)
+        lastShiftTapTime = now
+        
+        if shiftState == .capsLock {
+            shiftState = .off
+        } else if shiftState == .on && interval < 0.35 {
+            shiftState = .capsLock
+        } else if shiftState == .on {
+            shiftState = .off
+        } else {
+            shiftState = .on
+        }
+    }
+    
+    func keyButton(label: String, height: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 20, weight: .regular))
+                .foregroundColor(keyTextColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(keyBgColor)
+                .cornerRadius(6)
+                .shadow(color: Color.black.opacity(0.25), radius: 0.5, x: 0, y: 1)
+        }
+    }
+    
+    var backspaceButton: some View {
+        Image(systemName: "delete.left")
+            .font(.system(size: 17))
+            .foregroundColor(keyTextColor)
+            .frame(width: 42, height: 44)
+            .background(specialKeyBgColor)
+            .cornerRadius(6)
             .onTapGesture {
-                haptic(); pressedKey = disp
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { if pressedKey == disp { pressedKey = nil } }
-                handleLetter(disp)
+                handleBackspace()
             }
-    }
-    
-    private func symBtn(_ char: String) -> some View {
-        Button(action: { haptic(); romajiBuffer = ""; textDocumentProxy.insertText(char); if [".", "!", "?"].contains(char) && langMode == .vn { shiftState = 1 } }) {
-            Text(char).font(.system(size: 21)).frame(maxWidth: .infinity).frame(height: 46)
-                .background(keyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-        }
-    }
-    
-    private var backspaceBtn: some View {
-        Image(systemName: "delete.left").font(.system(size: 18)).frame(width: 44, height: 46)
-            .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
-                guard !isDeleting else { return }
-                isDeleting = true; haptic(); deleteChar()
-                deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { _ in
-                    deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.07, repeats: true) { _ in deleteChar() }
+            .onLongPressGesture(minimumDuration: 0.3, pressing: { isPressing in
+                if isPressing {
+                    deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+                        handleBackspace()
+                    }
+                } else {
+                    deleteTimer?.invalidate()
+                    deleteTimer = nil
                 }
-            }.onEnded { _ in isDeleting = false; deleteTimer?.invalidate(); deleteTimer = nil })
+            }, perform: {})
     }
     
-    private func handleLetter(_ input: String) {
-        if langMode == .vn {
-            let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
-            let word = ctx.components(separatedBy: CharacterSet.whitespacesAndNewlines).last ?? ""
-            if word.isEmpty { textDocumentProxy.insertText(input) }
-            else {
-                let res = VietnameseTelex.process(word: word, input: input)
-                if res.replaced {
-                    for _ in 0..<word.count { textDocumentProxy.deleteBackward() }
-                    textDocumentProxy.insertText(res.newWord)
-                } else { textDocumentProxy.insertText(input) }
+    func handleCharacterInput(_ charStr: String) {
+        guard let ch = charStr.first else { return }
+        
+        if langMode == .vietnamese {
+            let before = textDocumentProxy.documentContextBeforeInput ?? ""
+            let parts = before.components(separatedBy: .whitespacesAndNewlines)
+            let currentWord = parts.last ?? ""
+            
+            let processed = VietnameseTelex.process(currentWord: currentWord, inputChar: ch)
+            
+            for _ in 0..<currentWord.count {
+                textDocumentProxy.deleteBackward()
             }
-            if shiftState == 1 { shiftState = 0 }
+            textDocumentProxy.insertText(processed)
         } else {
-            let oldLen = romajiBuffer.count
-            romajiBuffer += input.lowercased()
-            let converted = JapaneseEngine.process(buffer: romajiBuffer, toKatakana: langMode == .katakana)
-            for _ in 0..<oldLen { textDocumentProxy.deleteBackward() }
-            textDocumentProxy.insertText(converted)
-            romajiBuffer = converted
+            let mode: JapaneseEngine.Mode = (langMode == .hiragana) ? .hiragana : .katakana
+            let res = JapaneseEngine.processRomaji(buffer: romajiBuffer, newChar: ch, mode: mode)
+            romajiBuffer = res.remainingBuffer
+            if !res.output.isEmpty {
+                textDocumentProxy.insertText(res.output)
+                updateKanjiSuggestions()
+            }
+        }
+        
+        if shiftState == .on {
+            shiftState = .off
         }
     }
     
-    private func handleSpace() {
-        romajiBuffer = ""
-        let now = Date(); let ctx = textDocumentProxy.documentContextBeforeInput ?? ""
-        if langMode == .vn && now.timeIntervalSince(lastSpaceTime) < 0.35, ctx.hasSuffix(" "), !ctx.hasSuffix("  ") {
-            textDocumentProxy.deleteBackward(); textDocumentProxy.insertText(". "); shiftState = 1
+    func handleBackspace() {
+        if !romajiBuffer.isEmpty {
+            romajiBuffer.removeLast()
         } else {
-            textDocumentProxy.insertText(" ")
-            if langMode == .vn && (ctx.hasSuffix(".") || ctx.hasSuffix("!") || ctx.hasSuffix("?")) { shiftState = 1 }
-        }
-        lastSpaceTime = now
-    }
-    
-    private func deleteChar() {
-        if !romajiBuffer.isEmpty { romajiBuffer.removeLast() }
-        textDocumentProxy.deleteBackward()
-        if (textDocumentProxy.documentContextBeforeInput ?? "").isEmpty && langMode == .vn { shiftState = 1 }
-    }
-    
-    private func captureClipboard() {
-        if let str = UIPasteboard.general.string, !str.isEmpty {
-            clipboardHistory.removeAll { $0 == str }; clipboardHistory.insert(str, at: 0)
-            if clipboardHistory.count > 12 { clipboardHistory = Array(clipboardHistory.prefix(12)) }
+            textDocumentProxy.deleteBackward()
+            if langMode == .hiragana || langMode == .katakana {
+                updateKanjiSuggestions()
+            }
         }
     }
     
-    private func showStatus(_ msg: String) {
-        withAnimation { statusBanner = msg }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { withAnimation { statusBanner = nil } }
-    }
-    
-    private var returnLabel: String {
-        switch textDocumentProxy.returnKeyType {
-        case .send: return "Gửi"; case .search: return "Tìm"; case .go: return "Đi"
-        case .done: return "Xong"; case .next: return "Tiếp"; default: return "Nhập"
+    func commitRomajiBufferIfNeeded() {
+        if !romajiBuffer.isEmpty {
+            textDocumentProxy.insertText(romajiBuffer)
+            romajiBuffer = ""
         }
     }
     
-    private func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    func extractActiveJapanesePhrase() -> String {
+        guard let before = textDocumentProxy.documentContextBeforeInput, !before.isEmpty else {
+            return ""
+        }
+        var result: [Character] = []
+        for ch in before.reversed() {
+            if let scalar = ch.unicodeScalars.first {
+                let val = scalar.value
+                if (val >= 0x3040 && val <= 0x309F) || (val >= 0x30A0 && val <= 0x30FF) {
+                    result.insert(ch, at: 0)
+                } else {
+                    break
+                }
+            } else {
+                break
+            }
+        }
+        return String(result)
+    }
+    
+    func updateKanjiSuggestions() {
+        let phrase = extractActiveJapanesePhrase()
+        guard !phrase.isEmpty else {
+            kanjiCandidates = []
+            return
+        }
+        JapaneseEngine.fetchKanjiCandidates(for: phrase) { candidates in
+            self.kanjiCandidates = candidates
+        }
+    }
+    
+    func applyKanjiCandidate(_ kanji: String) {
+        commitRomajiBufferIfNeeded()
+        let phrase = extractActiveJapanesePhrase()
+        for _ in 0..<phrase.count {
+            textDocumentProxy.deleteBackward()
+        }
+        textDocumentProxy.insertText(kanji)
+        kanjiCandidates = []
     }
 }
