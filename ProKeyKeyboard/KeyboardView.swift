@@ -39,6 +39,7 @@ struct KeyboardView: View {
     @State private var kanjiCandidates: Array<String> = Array()
     @State private var lastDragX: CGFloat = 0
     @State private var deleteTimer: Timer?
+    @State private var deleteHoldWorkItem: DispatchWorkItem?
     
     let numberRow = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
     let row1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]
@@ -48,7 +49,6 @@ struct KeyboardView: View {
     let symRow1 = ["-", "/", ":", ";", "(", ")", "$", "&", "@", "\""]
     let symRow2 = [".", ",", "?", "!", "'", "[", "]", "{", "}", "#"]
     let symRow3 = ["%", "^", "*", "+", "=", "_", "\\", "|", "~", "<"]
-    
     var bgColor: Color {
         colorScheme == .dark ? Color(UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)) : Color(UIColor(red: 0.82, green: 0.84, blue: 0.86, alpha: 1.0))
     }
@@ -64,6 +64,7 @@ struct KeyboardView: View {
     var keyTextColor: Color {
         colorScheme == .dark ? Color.white : Color.black
     }
+    
     var body: some View {
         VStack(spacing: 6) {
             if (langMode == .hiragana || langMode == .katakana) && activePanel == .none && !kanjiCandidates.isEmpty {
@@ -119,7 +120,6 @@ struct KeyboardView: View {
             ClipboardManager.shared.checkAndSaveClipboard()
         }
     }
-    
     var kanjiSuggestionBar: some View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
@@ -153,6 +153,7 @@ struct KeyboardView: View {
         .background(keyBgColor.opacity(0.9))
         .cornerRadius(6)
     }
+    
     var proToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -194,7 +195,6 @@ struct KeyboardView: View {
                 toolbarButton(icon: "bolt.fill", title: "Mẫu", isActive: activePanel == .snippets) {
                     togglePanel(.snippets)
                 }
-                
                 Text("@")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(keyTextColor)
@@ -210,6 +210,20 @@ struct KeyboardView: View {
                         commitRomajiBufferIfNeeded()
                         textDocumentProxy.insertText("@gmail.com")
                     }
+                
+                Button(action: {
+                    commitRomajiBufferIfNeeded()
+                    kanjiCandidates.removeAll()
+                    textDocumentProxy.insertText(".com")
+                }) {
+                    Text(".com")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(keyTextColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(specialKeyBgColor)
+                        .cornerRadius(6)
+                }
                 
                 Button(action: {
                     commitRomajiBufferIfNeeded()
@@ -395,19 +409,6 @@ struct KeyboardView: View {
                         .cornerRadius(6)
                 }
                 
-                Button(action: {
-                    commitRomajiBufferIfNeeded()
-                    kanjiCandidates.removeAll()
-                    textDocumentProxy.insertText(".")
-                }) {
-                    Text(".")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(keyTextColor)
-                        .frame(width: 32, height: 44)
-                        .background(specialKeyBgColor)
-                        .cornerRadius(6)
-                }
-                
                 Text(spaceButtonTitle)
                     .font(.system(size: 15))
                     .foregroundColor(keyTextColor)
@@ -443,12 +444,12 @@ struct KeyboardView: View {
                 Button(action: {
                     commitRomajiBufferIfNeeded()
                     kanjiCandidates.removeAll()
-                    textDocumentProxy.insertText(".com")
+                    textDocumentProxy.insertText(".")
                 }) {
-                    Text(".com")
-                        .font(.system(size: 13, weight: .semibold))
+                    Text(".")
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundColor(keyTextColor)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 34, height: 44)
                         .background(specialKeyBgColor)
                         .cornerRadius(6)
                 }
@@ -467,6 +468,34 @@ struct KeyboardView: View {
                 }
             }
         }
+    }
+    
+    var backspaceButton: some View {
+        Image(systemName: "delete.left")
+            .font(.system(size: 17))
+            .foregroundColor(keyTextColor)
+            .frame(width: 42, height: 44)
+            .background(specialKeyBgColor)
+            .cornerRadius(6)
+            .onTapGesture {
+                handleBackspace()
+            }
+            .onLongPressGesture(minimumDuration: 0.4, pressing: { isPressing in
+                if isPressing {
+                    let workItem = DispatchWorkItem {
+                        deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
+                            handleBackspace()
+                        }
+                    }
+                    deleteHoldWorkItem = workItem
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: workItem)
+                } else {
+                    deleteHoldWorkItem?.cancel()
+                    deleteHoldWorkItem = nil
+                    deleteTimer?.invalidate()
+                    deleteTimer = nil
+                }
+            }, perform: {})
     }
     var spaceButtonTitle: String {
         if !romajiBuffer.isEmpty {
@@ -513,28 +542,6 @@ struct KeyboardView: View {
                 .cornerRadius(6)
                 .shadow(color: Color.black.opacity(0.25), radius: 0.5, x: 0, y: 1)
         }
-    }
-    
-    var backspaceButton: some View {
-        Image(systemName: "delete.left")
-            .font(.system(size: 17))
-            .foregroundColor(keyTextColor)
-            .frame(width: 42, height: 44)
-            .background(specialKeyBgColor)
-            .cornerRadius(6)
-            .onTapGesture {
-                handleBackspace()
-            }
-            .onLongPressGesture(minimumDuration: 0.3, pressing: { isPressing in
-                if isPressing {
-                    deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { _ in
-                        handleBackspace()
-                    }
-                } else {
-                    deleteTimer?.invalidate()
-                    deleteTimer = nil
-                }
-            }, perform: {})
     }
     
     func handleCharacterInput(_ charStr: String) {
