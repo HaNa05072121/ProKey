@@ -29,7 +29,6 @@ struct JapanTranslatorPanel: View {
                 Button("Đóng", action: onClose).font(.system(size: 12, weight: .semibold))
             }.padding(.horizontal, 8)
             
-            // 2 nút dịch chính
             HStack(spacing: 6) {
                 Button(action: translateInputToJapanese) {
                     HStack(spacing: 4) {
@@ -50,8 +49,6 @@ struct JapanTranslatorPanel: View {
                     .background(Color.green.opacity(0.85)).foregroundColor(.white).cornerRadius(7)
                 }
             }.padding(.horizontal, 8)
-            
-            // 2 nút đổi Full-width / Half-width
             HStack(spacing: 6) {
                 Button(action: { transformCurrentInput(fullWidth: true) }) {
                     Text("Đổi sang 全角 (Chữ rộng)")
@@ -66,14 +63,17 @@ struct JapanTranslatorPanel: View {
                         .background(specialKeyBgColor).foregroundColor(keyTextColor).cornerRadius(6)
                 }
             }.padding(.horizontal, 8)
+            
             if isLoading {
                 ProgressView("Đang dịch...").font(.system(size: 12)).frame(height: 110)
             } else if !translatedPreview.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(translatedPreview)
-                        .font(.system(size: 14)).foregroundColor(keyTextColor)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8).background(keyBgColor).cornerRadius(8)
+                    ScrollView {
+                        Text(translatedPreview)
+                            .font(.system(size: 14)).foregroundColor(keyTextColor)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(8).background(keyBgColor).cornerRadius(8)
                     HStack {
                         Button("Chèn vào ô chat") {
                             textDocumentProxy.insertText(translatedPreview)
@@ -102,11 +102,14 @@ struct JapanTranslatorPanel: View {
             }
         }
     }
-    
     private func translateInputToJapanese() {
         let source = textDocumentProxy.documentContextBeforeInput ?? ""
-        guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        requestTranslate(text: source, from: "vi", to: "ja") { result in
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            translatedPreview = "Hãy gõ nội dung vào ô chat trước khi dịch!"
+            return
+        }
+        requestTranslate(text: trimmed, from: "vi", to: "ja") { result in
             while let b = textDocumentProxy.documentContextBeforeInput, !b.isEmpty {
                 textDocumentProxy.deleteBackward()
             }
@@ -116,7 +119,7 @@ struct JapanTranslatorPanel: View {
     }
     
     private func translateClipboardToVietnamese() {
-        guard let clip = UIPasteboard.general.string, !clip.isEmpty else {
+        guard let clip = UIPasteboard.general.string, !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             translatedPreview = "Bộ nhớ tạm đang trống!"
             return
         }
@@ -136,20 +139,34 @@ struct JapanTranslatorPanel: View {
     }
     
     private func requestTranslate(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
-        guard let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://translated.net|\(to)") else { return }
+        var components = URLComponents(string: "https://googleapis.com")
+        components?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: from),
+            URLQueryItem(name: "tl", value: to),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: text)
+        ]
+        guard let url = components?.url else { return }
         isLoading = true
         URLSession.shared.dataTask(with: url) { data, _, _ in
             DispatchQueue.main.async {
                 isLoading = false
                 if let data = data,
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let respData = json["responseData"] as? [String: Any],
-                   let translated = respData["translatedText"] as? String {
-                    completion(translated)
-                } else {
-                    translatedPreview = "Lỗi mạng hoặc chưa bật Truy cập đầy đủ."
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+                   let sentences = json.first as? [Any] {
+                    var combined = ""
+                    for item in sentences {
+                        if let parts = item as? [Any], let translatedPart = parts.first as? String {
+                            combined += translatedPart
+                        }
+                    }
+                    if !combined.isEmpty {
+                        completion(combined)
+                        return
+                    }
                 }
+                translatedPreview = "Lỗi mạng hoặc chưa bật Cho phép truy cập đầy đủ."
             }
         }.resume()
     }
