@@ -102,7 +102,7 @@ struct JapanTranslatorPanel: View {
             }
         }
     }
-    private func translateInputToJapanese() {
+    private    private func translateInputToJapanese() {
         let source = textDocumentProxy.documentContextBeforeInput ?? ""
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -141,43 +141,44 @@ struct JapanTranslatorPanel: View {
     private func requestTranslate(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
         var components = URLComponents()
         components.scheme = "https"
-        components.host = "translate." + "googleapis.com"
-        components.path = "/translate_a/single"
+        components.host = "clients5." + "google.com"
+        components.path = "/translate_a/t"
         components.queryItems = [
-            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "client", value: "dict-chrome-ex"),
             URLQueryItem(name: "sl", value: from),
             URLQueryItem(name: "tl", value: to),
-            URLQueryItem(name: "dt", value: "t"),
             URLQueryItem(name: "q", value: text)
         ]
         guard let url = components.url else { return }
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
-        
         isLoading = true
-        let session = URLSession(configuration: .ephemeral)
-        session.dataTask(with: request) { data, _, error in
+        URLSession.shared.dataTask(with: url) { data, _, error in
             DispatchQueue.main.async {
                 isLoading = false
                 if let error = error {
-                    translatedPreview = "Lỗi kết nối: \(error.localizedDescription)"
+                    translatedPreview = "Lỗi mạng: \(error.localizedDescription)"
                     return
                 }
-                if let data = data,
-                   let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
-                   let sentences = json.first as? [Any] {
-                    var combined = ""
-                    for item in sentences {
-                        if let parts = item as? [Any], let translatedPart = parts.first as? String {
-                            combined += translatedPart
-                        }
+                guard let data = data else { return }
+                if let arr = try? JSONSerialization.jsonObject(with: data) as? [Any] {
+                    if let firstStr = arr.first as? String, !firstStr.isEmpty {
+                        completion(firstStr)
+                        return
                     }
+                    if let firstArr = arr.first as? [Any], let firstStr = firstArr.first as? String, !firstStr.isEmpty {
+                        completion(firstStr)
+                        return
+                    }
+                }
+                if let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let sentences = dict["sentences"] as? [[String: Any]] {
+                    let combined = sentences.compactMap { $0["trans"] as? String }.joined()
                     if !combined.isEmpty {
                         completion(combined)
                         return
                     }
                 }
-                translatedPreview = "Không đọc được dữ liệu dịch từ máy chủ."
+                let raw = String(data: data, encoding: .utf8) ?? ""
+                translatedPreview = "Phản hồi lạ: \(raw.prefix(60))"
             }
         }.resume()
     }
