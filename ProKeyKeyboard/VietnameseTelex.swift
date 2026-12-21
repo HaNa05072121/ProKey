@@ -47,7 +47,7 @@ struct VietnameseTelex {
         let processed = processSingleWord(currentWord: activeWord, inputChar: inputChar)
         return prefix + processed
     }
-    
+
     private static func processSingleWord(currentWord: String, inputChar: Character) -> String {
         let lowerInput = Character(inputChar.lowercased())
         let isUpper = inputChar.isUppercase
@@ -99,7 +99,7 @@ struct VietnameseTelex {
             }
             return changed ? String(chars) : currentWord + String(inputChar)
         }
-        
+
         if ["a", "e", "o", "w"].contains(lowerInput) {
             for i in chars.indices.reversed() {
                 if let (base, tone) = decompose(chars[i]) {
@@ -128,6 +128,8 @@ struct VietnameseTelex {
                             return String(chars)
                         }
                     }
+                } else {
+                    break
                 }
             }
         }
@@ -161,7 +163,7 @@ struct VietnameseTelex {
         
         return currentWord + String(inputChar)
     }
-    
+
     private static func decompose(_ char: Character) -> (Character, Int)? {
         let lower = Character(char.lowercased())
         for (base, variants) in vowelMap {
@@ -210,3 +212,4 @@ struct VietnameseTelex {
         return lastVowelIdx
     }
 }
+
