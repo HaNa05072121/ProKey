@@ -102,7 +102,7 @@ struct JapanTranslatorPanel: View {
             }
         }
     }
-    private    private func translateInputToJapanese() {
+    private func translateInputToJapanese() {
         let source = textDocumentProxy.documentContextBeforeInput ?? ""
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
