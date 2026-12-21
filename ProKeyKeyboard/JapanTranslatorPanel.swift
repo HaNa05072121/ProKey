@@ -139,19 +139,30 @@ struct JapanTranslatorPanel: View {
     }
     
     private func requestTranslate(text: String, from: String, to: String, completion: @escaping (String) -> Void) {
-        var components = URLComponents(string: "https://googleapis.com")
-        components?.queryItems = [
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "https://googleapis.com"
+        components.path = "/translate_a/single"
+        components.queryItems = [
             URLQueryItem(name: "client", value: "gtx"),
             URLQueryItem(name: "sl", value: from),
             URLQueryItem(name: "tl", value: to),
             URLQueryItem(name: "dt", value: "t"),
             URLQueryItem(name: "q", value: text)
         ]
-        guard let url = components?.url else { return }
+        guard let url = components.url else { return }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        
         isLoading = true
-        URLSession.shared.dataTask(with: url) { data, _, _ in
+        let session = URLSession(configuration: .ephemeral)
+        session.dataTask(with: request) { data, _, error in
             DispatchQueue.main.async {
                 isLoading = false
+                if let error = error {
+                    translatedPreview = "Lỗi kết nối: \(error.localizedDescription)"
+                    return
+                }
                 if let data = data,
                    let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
                    let sentences = json.first as? [Any] {
@@ -166,7 +177,7 @@ struct JapanTranslatorPanel: View {
                         return
                     }
                 }
-                translatedPreview = "Lỗi mạng hoặc chưa bật Cho phép truy cập đầy đủ."
+                translatedPreview = "Không đọc được dữ liệu dịch từ máy chủ."
             }
         }.resume()
     }
