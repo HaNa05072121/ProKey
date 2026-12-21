@@ -192,9 +192,7 @@ struct KeyboardView: View {
                     togglePanel(.clipboard)
                 }
                 
-                toolbarButton(icon: "bolt.fill", title: "Mẫu", isActive: activePanel == .snippets) {
-                    togglePanel(.snippets)
-                }
+                
                 Text("@")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(keyTextColor)
